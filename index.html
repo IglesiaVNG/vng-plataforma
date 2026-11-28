@@ -272,6 +272,20 @@ window.validarFnac = function(val){
   if(p[0].length!==2||p[1].length!==2||p[2].length!==2) return false;
   return true;
 };
+// Fechas de Conversión y Bautismo (zzzzz): dd/mm/aa, no futuras. aa mayor al año actual = 19aa.
+window.fechaAAaDate = function(val){
+  if(!val||!window.validarFnac(val)) return null;
+  var p=val.split('/'), a=+p[2], hoyAA=new Date().getFullYear()%100;
+  var d=new Date((a>hoyAA?1900:2000)+a,+p[1]-1,+p[0]);
+  return (d.getDate()===+p[0]&&d.getMonth()===+p[1]-1)?d:null;
+};
+// Devuelve '' si está bien (o vacía), o el texto del error
+window.fechaHitoError = function(val, nombre){
+  if(!val) return '';
+  if(!window.validarFnac(val)||!window.fechaAAaDate(val)) return nombre+' inválida. Usá el formato dd/mm/aa (ej: 15/03/98).';
+  if(window.fechaAAaDate(val)>new Date()) return nombre+' no puede ser una fecha futura.';
+  return '';
+};
 window.markFieldError = function(el, msg){
   if(!el) return;
   el.style.border='2px solid #DC2626';
@@ -855,7 +869,7 @@ console.log('Firebase: initialized OK');
 // IMPORTANTE: cambiar este valor cada vez que se publique una versión nueva del archivo
 // (alcanza con la fecha; si se publica más de una vez el mismo día, agregar una letra/número).
 // Sin este cambio, la app no se da cuenta de que hay una versión más nueva dando vueltas.
-const APP_VERSION = '2026-08-24-zzz1';
+const APP_VERSION = '2026-08-24-zzzzz3';
 window._vngUpdating = false;
 async function fbCheckVersion(){
   try{
@@ -990,6 +1004,7 @@ const MODULES_PERM=[
   {key:'miembros', label:'Rebaños', icon:'👥', screens:[
     {key:'miembros_ver',   label:'Ver base de miembros'},
     {key:'miembros_editar',label:'Editar y agregar miembros'},
+    {key:'personas_hitos', label:'📅 Cargar y corregir la Fecha de conversión y la Fecha de bautismo (Rebaños y Conexión). Corregir una fecha ya cargada pide motivo y queda en el Historial'},
   ]},
   {key:'nuevos', label:'Nuevos Contactos', icon:'🌱', screens:[
     {key:'nuevos', label:'Acceso a Nuevos Contactos (Ejecuta: además puede comentar cualquier contacto). Coordinadores/as y Colaboradores/as del Área Conexión reciben las Funciones automáticas Coordinador/a Conexión y Colaborador/a Conexión'},
@@ -1073,7 +1088,7 @@ const SCREENS=MODULES_PERM.flatMap(function(m){return m.screens;});
 
 // Default permission matrix
 const DEFAULT_PERMISOS={
-  pastor      : {comentarios_rebanos:'ejecuta',servicio_admin:'ejecuta',categoria_editar:'ejecuta',oracion_crear:'ejecuta',gdv_dashboard:'ejecuta',gdv_cargar:'ejecuta',gdv_registros:'ejecuta',miembros_ver:'ejecuta',miembros_editar:'ejecuta',nuevos:'ejecuta',of:'ejecuta',config:'ninguno',disc_dashboard:'ejecuta',disc_cargar:'ejecuta',disc_registros:'ejecuta',disc_pasos:'ninguno',disc_inscripciones:'ninguno',disc_scope_cursada:'ninguno',gdv_scope_grupo:'ninguno',ng_dashboard:'ejecuta',ng_cargar:'ejecuta',ng_registros:'ejecuta',ng_scope_grupo:'ninguno',agenda_ver:'ninguno',agenda_crear:'ninguno',equipo_ver:'ninguno',equipo_crear:'ninguno',formularios_ver:'ninguno',formularios_crear:'ninguno',nuevos_mensaje_wa:'ejecuta',agenda_mensaje_externo:'ejecuta',equipo_admin:'ejecuta',oracion_ver:'ejecuta',oracion_todos:'ejecuta',oracion_cerrar:'ejecuta',formularios_todos:'ejecuta',nuevos_contactar:'ejecuta',nuevos_gestionar:'ejecuta',nuevos_eliminar:'ninguno',nuevos_editar:'ejecuta',celeb_historico:'ejecuta',celeb_ausencias:'ejecuta',celeb_dashboard:'ejecuta',fin_ver:'ejecuta',fin_editar:'ejecuta'},
+  pastor      : {comentarios_rebanos:'ejecuta',servicio_admin:'ejecuta',categoria_editar:'ejecuta',oracion_crear:'ejecuta',gdv_dashboard:'ejecuta',gdv_cargar:'ejecuta',gdv_registros:'ejecuta',miembros_ver:'ejecuta',miembros_editar:'ejecuta',nuevos:'ejecuta',of:'ejecuta',config:'ninguno',disc_dashboard:'ejecuta',disc_cargar:'ejecuta',disc_registros:'ejecuta',disc_pasos:'ninguno',disc_inscripciones:'ninguno',disc_scope_cursada:'ninguno',gdv_scope_grupo:'ninguno',ng_dashboard:'ejecuta',ng_cargar:'ejecuta',ng_registros:'ejecuta',ng_scope_grupo:'ninguno',agenda_ver:'ninguno',agenda_crear:'ninguno',equipo_ver:'ninguno',equipo_crear:'ninguno',formularios_ver:'ninguno',formularios_crear:'ninguno',nuevos_mensaje_wa:'ejecuta',agenda_mensaje_externo:'ejecuta',equipo_admin:'ejecuta',oracion_ver:'ejecuta',oracion_todos:'ejecuta',oracion_cerrar:'ejecuta',formularios_todos:'ejecuta',nuevos_contactar:'ejecuta',nuevos_gestionar:'ejecuta',nuevos_eliminar:'ninguno',nuevos_editar:'ejecuta',celeb_historico:'ejecuta',celeb_ausencias:'ejecuta',celeb_dashboard:'ejecuta',fin_ver:'ejecuta',fin_editar:'ejecuta',personas_hitos:'ejecuta'},
   lider       : {oracion_ver:'consulta',oracion_crear:'ejecuta',gdv_dashboard:'consulta',gdv_cargar:'ejecuta',gdv_registros:'consulta',miembros_ver:'consulta',miembros_editar:'ninguno',nuevos:'consulta',of:'ninguno',config:'ninguno',disc_dashboard:'consulta',disc_cargar:'ejecuta',disc_registros:'consulta',disc_pasos:'ninguno',disc_inscripciones:'ninguno',disc_scope_cursada:'ejecuta',gdv_scope_grupo:'ninguno',ng_dashboard:'consulta',ng_cargar:'ejecuta',ng_registros:'consulta',ng_scope_grupo:'ejecuta',agenda_ver:'ninguno',agenda_crear:'ninguno',equipo_ver:'ninguno',equipo_crear:'ninguno',formularios_ver:'ninguno',formularios_crear:'ninguno'},
   facilitador : {oracion_ver:'consulta',oracion_crear:'ejecuta',gdv_dashboard:'consulta',gdv_cargar:'ejecuta',gdv_registros:'consulta',miembros_ver:'ninguno',miembros_editar:'ninguno',nuevos:'ninguno',of:'ninguno',config:'ninguno',disc_dashboard:'consulta',disc_cargar:'ejecuta',disc_registros:'consulta',disc_pasos:'ninguno',disc_inscripciones:'ninguno',disc_scope_cursada:'ejecuta',gdv_scope_grupo:'ejecuta',ng_dashboard:'ninguno',ng_cargar:'ejecuta',ng_registros:'ninguno',ng_scope_grupo:'ejecuta',agenda_ver:'ninguno',agenda_crear:'ninguno',equipo_ver:'ninguno',equipo_crear:'ninguno',formularios_ver:'ninguno',formularios_crear:'ninguno'},
   admin_gdv   : {gdv_dashboard:'ejecuta',gdv_cargar:'ejecuta',gdv_registros:'ejecuta',miembros_ver:'ejecuta',miembros_editar:'ejecuta',nuevos:'ejecuta',of:'ninguno',config:'ninguno',disc_dashboard:'ninguno',disc_cargar:'ninguno',disc_registros:'ninguno',disc_pasos:'ninguno',disc_inscripciones:'ninguno',disc_scope_cursada:'ninguno',gdv_scope_grupo:'ninguno',ng_dashboard:'ejecuta',ng_cargar:'ejecuta',ng_registros:'ejecuta',ng_scope_grupo:'ninguno',agenda_ver:'ninguno',agenda_crear:'ninguno',equipo_ver:'ninguno',equipo_crear:'ninguno',formularios_ver:'ninguno',formularios_crear:'ninguno'},
@@ -1083,7 +1098,7 @@ const DEFAULT_PERMISOS={
   disc_n2     : {gdv_dashboard:'ninguno',gdv_cargar:'ninguno',gdv_registros:'ninguno',miembros_ver:'ninguno',miembros_editar:'ninguno',nuevos:'ninguno',of:'ninguno',config:'ninguno',disc_dashboard:'consulta',disc_cargar:'ejecuta',disc_registros:'consulta',disc_pasos:'ninguno',disc_inscripciones:'ninguno',disc_scope_cursada:'ejecuta',gdv_scope_grupo:'ninguno',ng_dashboard:'ninguno',ng_cargar:'ninguno',ng_registros:'ninguno',ng_scope_grupo:'ninguno',agenda_ver:'ninguno',agenda_crear:'ninguno',equipo_ver:'ninguno',equipo_crear:'ninguno',formularios_ver:'ninguno',formularios_crear:'ninguno'},
   disc_n3     : {gdv_dashboard:'ninguno',gdv_cargar:'ninguno',gdv_registros:'ninguno',miembros_ver:'ninguno',miembros_editar:'ninguno',nuevos:'ninguno',of:'ninguno',config:'ninguno',disc_dashboard:'consulta',disc_cargar:'ejecuta',disc_registros:'consulta',disc_pasos:'ninguno',disc_inscripciones:'ninguno',disc_scope_cursada:'ejecuta',gdv_scope_grupo:'ninguno',ng_dashboard:'ninguno',ng_cargar:'ninguno',ng_registros:'ninguno',ng_scope_grupo:'ninguno',agenda_ver:'ninguno',agenda_crear:'ninguno',equipo_ver:'ninguno',equipo_crear:'ninguno',formularios_ver:'ninguno',formularios_crear:'ninguno'},
   // Funciones automáticas del equipo del Área Conexión (se pueden ajustar en Configuración → Permisos)
-  conexion_coord: {nuevos:'ejecuta',nuevos_editar:'ejecuta',nuevos_contactar:'ejecuta',nuevos_gestionar:'ejecuta',nuevos_eliminar:'ninguno',nuevos_mensaje_wa:'ejecuta',nuevos_exportar:'ejecuta',nuevos_ver_privados:'ejecuta',celeb_cargar:'ejecuta',celeb_cerrar:'ejecuta',celeb_historico:'ejecuta',celeb_editar:'ejecuta',celeb_ausencias:'ejecuta',celeb_dashboard:'ejecuta'},
+  conexion_coord: {nuevos:'ejecuta',nuevos_editar:'ejecuta',nuevos_contactar:'ejecuta',nuevos_gestionar:'ejecuta',nuevos_eliminar:'ninguno',nuevos_mensaje_wa:'ejecuta',nuevos_exportar:'ejecuta',nuevos_ver_privados:'ejecuta',celeb_cargar:'ejecuta',celeb_cerrar:'ejecuta',celeb_historico:'ejecuta',celeb_editar:'ejecuta',celeb_ausencias:'ejecuta',celeb_dashboard:'ejecuta',personas_hitos:'ejecuta'},
   conexion_colab: {nuevos:'ejecuta',nuevos_editar:'ejecuta',nuevos_contactar:'ejecuta',nuevos_gestionar:'ninguno',nuevos_eliminar:'ninguno',nuevos_mensaje_wa:'ninguno',nuevos_exportar:'ninguno',nuevos_ver_privados:'ejecuta',celeb_cargar:'ejecuta',celeb_historico:'ejecuta',celeb_dashboard:'ejecuta'},
   // Funciones automáticas del equipo del Área Tesorería (Finanzas, zzx). Exportar arranca solo para Super Admin.
   tesoreria_coord: {fin_ver:'ejecuta',fin_cargar:'ejecuta',fin_revisar:'ejecuta',fin_editar:'ejecuta',fin_config:'ejecuta',fin_llave:'ejecuta',fin_exportar:'ninguno'},
@@ -1119,7 +1134,7 @@ async function cleanMembers(){
     }
   });
   // Migration: legacy 'Nuevo' contacts without subEstado start as 'Ingresado'
-  const VALID_SUBESTADOS=['Ingresado','Bienvenida','Contactado','Participando'];
+  const VALID_SUBESTADOS=['Ingresado','Bienvenida','Contactado','SinRespuesta','Participando'];
   S.members.forEach(m=>{
     if(m.condicion==='Nuevo' && !VALID_SUBESTADOS.includes(m.subEstado)){
       m.subEstado='Ingresado';
@@ -1889,6 +1904,7 @@ function buildNGHTML(){
   if(showDash) navBtns+="<button class=\"nav-btn"+(defaultTab==='dashboard'?" active":"")+"\" onclick=\"ngTab('dashboard',this)\">📊 Dashboard</button>";
   if(showCarg) navBtns+="<button class=\"nav-btn"+(defaultTab==='cargar'?" active":"")+"\" onclick=\"ngTab('cargar',this)\">📝 Cargar Asistencia</button>";
   if(showReg)  navBtns+="<button class=\"nav-btn"+(defaultTab==='registros'?" active":"")+"\" onclick=\"ngTab('registros',this)\">📋 Registros</button>";
+  if(showReg||isLider) navBtns+="<button class=\"nav-btn\" onclick=\"ngTab('movimientos',this)\">🔀 Movimientos</button>";
   return '<div class="gdv-app">'+
     '<div class="nav" style="margin-bottom:1rem">'+navBtns+'</div>'+
     '<div id="ng-alert" class="alert alert-ok hidden"></div>'+
@@ -1914,6 +1930,93 @@ function ngTab(tab,btn){
   if(tab==='dashboard') ngRenderDashboard(c);
   else if(tab==='cargar') ngRenderCargar(c);
   else if(tab==='registros') ngRenderRegistros(c);
+  else if(tab==='movimientos') movRender(c,'ng');
+}
+
+// ── Movimientos de grupos: consulta de entradas y salidas por período (zzzz, solo lectura) ──
+// Sale de m.cambios {tipo:'grupo'} (grupoMovimientos). GdV: Facilitador ve sus grupos; el resto con acceso
+// a Registros ve todos (también los eliminados). NG: las Comunidades propias, o todas con "Ver todas".
+var movFiltro={gdv:null,ng:null};
+function movGruposVisibles(tipo){
+  var byName=function(a,b){ return String(a.name||'').localeCompare(String(b.name||''),'es'); };
+  if(tipo==='ng'){
+    if(isSuperAdmin()||canEjecutar('ng_ver_todas')) return {todos:true,lista:(S.ngComunidades||[]).slice().sort(byName)};
+    return {todos:false,lista:ngGetMisComunidades().slice().sort(byName)};
+  }
+  if(isGdVFacilitador()){
+    var own=getFacilitadorGroupIds().map(Number);
+    return {todos:false,lista:(S.groups||[]).filter(function(g){return own.indexOf(Number(g.id))>=0;}).sort(byName)};
+  }
+  return {todos:true,lista:(S.groups||[]).slice().sort(byName)};
+}
+function movRango(preset){
+  var d=new Date(), p=function(n){return String(n).padStart(2,'0');}, iso=function(x){return x.getFullYear()+'-'+p(x.getMonth()+1)+'-'+p(x.getDate());};
+  if(preset==='mes') return {desde:iso(new Date(d.getFullYear(),d.getMonth(),1)),hasta:iso(d)};
+  if(preset==='mesant') return {desde:iso(new Date(d.getFullYear(),d.getMonth()-1,1)),hasta:iso(new Date(d.getFullYear(),d.getMonth(),0))};
+  if(preset==='3m') return {desde:iso(new Date(d.getFullYear(),d.getMonth()-2,1)),hasta:iso(d)};
+  if(preset==='anio') return {desde:d.getFullYear()+'-01-01',hasta:iso(d)};
+  return {desde:'',hasta:''};
+}
+function movRender(c,tipo){
+  if(!c) return;
+  var vis=movGruposVisibles(tipo), f=movFiltro[tipo]||(movFiltro[tipo]=Object.assign({g:''},movRango('mes')));
+  var etq=tipo==='ng'?'Comunidad':'Grupo';
+  var opts='<option value="">'+(tipo==='ng'?'Todas las Comunidades':'Todos los Grupos')+'</option>'+vis.lista.map(function(g){
+    return '<option value="'+g.id+'"'+(String(f.g)===String(g.id)?' selected':'')+'>'+svcEsc(g.name||'')+(g.estado==='Inactivo'?' (inactivo)':'')+'</option>';
+  }).join('');
+  var pb=function(k,t){ return '<button class="btn btn-sm" onclick="movPreset(\''+tipo+'\',\''+k+'\')">'+t+'</button>'; };
+  c.innerHTML='<div class="card" style="padding:1rem;margin-bottom:1rem">'+
+      '<div style="display:flex;gap:10px;flex-wrap:wrap;align-items:flex-end">'+
+        '<div style="min-width:200px"><label style="font-size:12px;color:#6B7280;display:block;margin-bottom:3px">'+etq+'</label><select id="mov-'+tipo+'-g" onchange="movLeer(\''+tipo+'\')" style="min-width:200px">'+opts+'</select></div>'+
+        '<div><label style="font-size:12px;color:#6B7280;display:block;margin-bottom:3px">Desde</label><input type="date" id="mov-'+tipo+'-desde" value="'+f.desde+'" onchange="movLeer(\''+tipo+'\')"></div>'+
+        '<div><label style="font-size:12px;color:#6B7280;display:block;margin-bottom:3px">Hasta</label><input type="date" id="mov-'+tipo+'-hasta" value="'+f.hasta+'" onchange="movLeer(\''+tipo+'\')"></div>'+
+        '<div style="display:flex;gap:6px;flex-wrap:wrap">'+pb('mes','Este mes')+pb('mesant','Mes anterior')+pb('3m','Últimos 3 meses')+pb('anio','Este año')+'</div>'+
+      '</div>'+
+      '<div style="font-size:11.5px;color:#9CA3AF;margin-top:8px">Solo consulta. Las entradas y salidas se registran desde noviembre 2026 (versión con historial de grupos); los cambios anteriores no figuran.</div>'+
+    '</div><div id="mov-'+tipo+'-body"></div>';
+  movRenderLista(tipo);
+}
+function movPreset(tipo,k){ var f=movFiltro[tipo]||(movFiltro[tipo]={g:''}); Object.assign(f,movRango(k)); var c=document.getElementById(tipo==='ng'?'ng-tab-content':'gdv-tab-movimientos'); movRender(c,tipo); }
+function movLeer(tipo){
+  var f=movFiltro[tipo]||(movFiltro[tipo]={g:''});
+  f.g=document.getElementById('mov-'+tipo+'-g')?.value||'';
+  f.desde=document.getElementById('mov-'+tipo+'-desde')?.value||'';
+  f.hasta=document.getElementById('mov-'+tipo+'-hasta')?.value||'';
+  movRenderLista(tipo);
+}
+function movRenderLista(tipo){
+  var body=document.getElementById('mov-'+tipo+'-body'); if(!body) return;
+  var vis=movGruposVisibles(tipo), f=movFiltro[tipo]||{g:''};
+  var ids=f.g?[f.g]:(vis.todos?null:vis.lista.map(function(g){return g.id;}));
+  if(ids&&!ids.length){ body.innerHTML='<div class="empty">No tenés '+(tipo==='ng'?'Comunidades':'Grupos')+' asignados para consultar.</div>'; return; }
+  if(f.desde&&f.hasta&&f.desde>f.hasta){ body.innerHTML='<div class="empty">La fecha Desde es posterior a Hasta.</div>'; return; }
+  var l=grupoMovimientos({desde:f.desde,hasta:f.hasta,ids:ids,tipo:tipo});
+  var ent=l.filter(function(x){return x.mov==='entra';}).length, sal=l.length-ent, pers={};
+  l.forEach(function(x){ pers[x.m.id]=1; });
+  var chip=function(t,n,bg,col){ return '<div style="background:'+bg+';color:'+col+';border-radius:10px;padding:8px 14px;min-width:110px"><div style="font-size:22px;font-weight:800">'+n+'</div><div style="font-size:12px;font-weight:600">'+t+'</div></div>'; };
+  var h='<div style="display:flex;gap:10px;flex-wrap:wrap;margin-bottom:12px">'+chip('Entradas',ent,'#DCFCE7','#166534')+chip('Salidas',sal,'#FEE2E2','#991B1B')+chip('Personas',Object.keys(pers).length,'#EFF6FF','#1E40AF')+'</div>';
+  if(!l.length){ body.innerHTML=h+'<div class="empty">Sin movimientos en este período.</div>'; return; }
+  var th='style="text-align:left;padding:7px 8px;font-size:12px;color:#6B7280;border-bottom:2px solid #E5E7EB;white-space:nowrap"', td='style="padding:7px 8px;border-bottom:1px solid #F3F4F6;font-size:13px;vertical-align:top"';
+  if(!f.g){
+    var porG={};
+    l.forEach(function(x){ var r=porG[x.gid]||(porG[x.gid]={n:x.grupo,e:0,s:0}); if(x.mov==='entra') r.e++; else r.s++; });
+    var filasG=Object.keys(porG).map(function(k){return porG[k];}).sort(function(a,b){return String(a.n).localeCompare(String(b.n),'es');});
+    h+='<div class="card" style="padding:.5rem 1rem;margin-bottom:12px;overflow-x:auto"><table style="width:100%;border-collapse:collapse"><thead><tr><th '+th+'>'+(tipo==='ng'?'Comunidad':'Grupo')+'</th><th '+th+'>Entradas</th><th '+th+'>Salidas</th><th '+th+'>Neto</th></tr></thead><tbody>'+
+      filasG.map(function(r){ var n=r.e-r.s; return '<tr><td '+td+'>'+svcEsc(r.n)+'</td><td '+td+'><span style="color:#166534;font-weight:700">'+r.e+'</span></td><td '+td+'><span style="color:#991B1B;font-weight:700">'+r.s+'</span></td><td '+td+'><strong>'+(n>0?'+':'')+n+'</strong></td></tr>'; }).join('')+
+      '</tbody></table></div>';
+  }
+  h+='<div class="card" style="padding:.5rem 1rem;overflow-x:auto"><table style="width:100%;border-collapse:collapse"><thead><tr><th '+th+'>Fecha y hora</th><th '+th+'>Persona</th><th '+th+'>'+(tipo==='ng'?'Comunidad':'Grupo')+'</th><th '+th+'>Movimiento</th><th '+th+'>Desde / Hacia</th><th '+th+'>Registró</th><th '+th+'>Motivo</th></tr></thead><tbody>'+
+    l.map(function(x){
+      var badge=x.mov==='entra'?'<span style="background:#DCFCE7;color:#166534;font-size:11px;padding:2px 8px;border-radius:99px;font-weight:700;white-space:nowrap">⬇ Entró</span>':'<span style="background:#FEE2E2;color:#991B1B;font-size:11px;padding:2px 8px;border-radius:99px;font-weight:700;white-space:nowrap">⬆ Salió</span>';
+      var baja=x.m.estado==='Baja'||x.m.condicion==='Historico';
+      return '<tr><td style="padding:7px 8px;border-bottom:1px solid #F3F4F6;font-size:13px;vertical-align:top;white-space:nowrap">'+fmtFechaHora(x.ts)+'</td>'+
+        '<td '+td+'><strong style="color:#1F4E79">'+svcEsc(listName(x.m))+'</strong>'+(baja?' <span style="font-size:11px;color:#9CA3AF">(Histórico)</span>':'')+'</td>'+
+        '<td '+td+'>'+svcEsc(x.grupo)+'</td><td '+td+'>'+badge+'</td>'+
+        '<td '+td+'>'+(x.mov==='entra'?'desde ':'hacia ')+svcEsc(x.otro)+'</td>'+
+        '<td '+td+'>'+svcEsc(x.autor||'—')+'</td>'+
+        '<td style="padding:7px 8px;border-bottom:1px solid #F3F4F6;font-size:13px;vertical-align:top;color:#374151;font-style:italic;max-width:320px">'+svcEsc(x.motivo||'—')+(x.auto?' <span style="font-size:10.5px;color:#9CA3AF;font-style:normal">(automático)</span>':'')+'</td></tr>';
+    }).join('')+'</tbody></table></div>';
+  body.innerHTML=h;
 }
 
 function ngIsLiderOColab(){
@@ -2859,7 +2962,8 @@ async function ngSaveRecord(){
       m=S.members.find(function(x){return fullName(x).toLowerCase()===nombreBuscado.toLowerCase();});
     }
     if(m&&!m.grupoId){
-      vinculosPrevios.push({m:m,tenia:Object.prototype.hasOwnProperty.call(m,'grupoId'),grupoId:m.grupoId,_ts:m._ts});
+      vinculosPrevios.push({m:m,tenia:Object.prototype.hasOwnProperty.call(m,'grupoId'),grupoId:m.grupoId,_ts:m._ts,teniaC:Object.prototype.hasOwnProperty.call(m,'cambios'),cambios:m.cambios});
+      grupoRegCambios(m,{p:m.grupoId,x:m.grupoIds||[]},{p:cid,x:m.grupoIds||[]},'Agregado/a desde Cargar Asistencia del '+fmtAA(fecha),{auto:true});
       m.grupoId=cid;
       m._ts=Date.now();
       membersUpdated=true;
@@ -2873,7 +2977,7 @@ async function ngSaveRecord(){
       if(typeof window.fbUpload==='function') await window.fbUpload(true);
     }catch(e){
       nvRevertirEtapas(fotosEtapa);
-      vinculosPrevios.forEach(function(v){ if(v.tenia) v.m.grupoId=v.grupoId; else delete v.m.grupoId; if(v._ts===undefined) delete v.m._ts; else v.m._ts=v._ts; });
+      vinculosPrevios.forEach(function(v){ if(v.tenia) v.m.grupoId=v.grupoId; else delete v.m.grupoId; if(v.teniaC) v.m.cambios=v.cambios; else delete v.m.cambios; if(v._ts===undefined) delete v.m._ts; else v.m._ts=v._ts; });
       await saveK(SK.members,S.members);
       alert('El encuentro se guardó, pero no se pudo vincular a las Personas Nuevas con la Comunidad. Verificá tu conexión y volvé a intentarlo desde Rebaños.');
     }
@@ -4257,7 +4361,7 @@ function buildMiembrosHTML(){
         <span id="sa-hist-resumen" style="font-size:12px;color:#fff;text-shadow:0 1px 3px rgba(0,0,0,.7)"></span>
       </div>
       <div class="card" style="padding:0;overflow-x:auto">
-        <table><thead><tr><th style="width:18%">Nombre</th><th style="width:20%">Condición</th><th style="width:20%">Categoría</th><th style="width:22%">Servicio</th><th id="sa-hist-th-com" style="width:20%">Comentarios</th></tr></thead>
+        <table><thead><tr><th style="width:15%">Nombre</th><th style="width:18%">Condición / Etapa</th><th style="width:15%">Categoría</th><th style="width:18%">Grupo</th><th style="width:17%">Servicio</th><th id="sa-hist-th-com" style="width:17%">Comentarios</th></tr></thead>
         <tbody id="sa-member-tbody-historial"></tbody></table>
       </div>
     </div>
@@ -4340,6 +4444,12 @@ function buildMiembrosHTML(){
         <div><label style="font-size:13px;color:#4B5563;display:block;margin-bottom:4px">Teléfono</label>
           <input type="tel" id="sa-mf-tel" placeholder="1158179838" inputmode="numeric" maxlength="12"></div>
       </div>
+      <div class="form-row">
+        <div><label style="font-size:13px;color:#4B5563;display:block;margin-bottom:4px">Fecha de conversión</label>
+          <input type="text" id="sa-mf-fconversion" placeholder="dd/mm/aa" maxlength="8" inputmode="numeric" oninput="fmtFnac(this)" style="width:120px"></div>
+        <div><label style="font-size:13px;color:#4B5563;display:block;margin-bottom:4px">Fecha de bautismo</label>
+          <input type="text" id="sa-mf-fbautismo" placeholder="dd/mm/aa" maxlength="8" inputmode="numeric" oninput="fmtFnac(this)" style="width:120px"></div>
+      </div>
       <div class="form-row" id="sa-mf-fechaingreso-row" style="display:none">
         <div><label style="font-size:13px;color:#4B5563;display:block;margin-bottom:4px">DNI <span style="color:#9CA3AF;font-weight:400">(opcional)</span></label>
           <input type="text" id="sa-mf-dni" placeholder="Ej: 12345678" maxlength="9" inputmode="numeric" onkeypress="return /[0-9]/.test(event.key)" style="width:140px"></div>
@@ -4381,21 +4491,26 @@ function saCondicionBadgeM(m){
 }
 // ── Etiquetas editables (Config → Etiquetas): solo cambian el NOMBRE que se ve; los valores guardados no se tocan ──
 var ETQ_DEF={'cond:todas':'Todas las condiciones','cond:Miembro':'Miembro','cond:Asistente Bautizado':'Concurrente Bautizado','cond:Asistente NO Bautizado':'Concurrente No Bautizado','cond:Historico':'Histórico',
-  'cat:todas':'Todas las Categorías','cat:Participante':'Asistente','cat:Comprometido':'Comprometido','cat:Reconectar':'Reconectar','cat:Historico':'Histórico'};
+  'cat:todas':'Todas las Categorías','cat:Participante':'Asistente','cat:Comprometido':'Comprometido','cat:Reconectar':'Reconectar','cat:Historico':'Histórico',
+  // Etapas de Conexión (zzzzz2): el código interno no cambia (Ingresado, …, SinRespuesta); solo el nombre visible
+  'etapa:Ingresado':'Visita','etapa:Bienvenida':'Bienvenida','etapa:Contactado':'Contactado','etapa:SinRespuesta':'Sin respuesta','etapa:Participando':'Participando'};
 function etq(k){ var e=S.homeConfig&&S.homeConfig.etiquetas; var v=e&&e[k]; return (typeof v==='string'&&v.trim())?v.trim():(ETQ_DEF[k]||k); }
 function etqCond(c){ return ETQ_DEF['cond:'+c]!==undefined?etq('cond:'+c):(c||'—'); }
 function etqCat(c){ return etq('cat:'+(c==='Histórico'?'Historico':c)); }
+function etqEtapa(c){ c=c||'Ingresado'; return ETQ_DEF['etapa:'+c]!==undefined?etq('etapa:'+c):c; }
 function etqAplicarSelects(){
   function aplicar(id,fn){ var el=document.getElementById(id); if(!el) return; Array.prototype.forEach.call(el.options,function(o){ var t=fn(o.value); if(t) o.textContent=t; }); }
   var cond=function(v){ return v===''?etq('cond:todas'):(ETQ_DEF['cond:'+v]!==undefined?etq('cond:'+v):null); };
   aplicar('sa-mfil-condicion',cond);
   aplicar('sa-mf-condicion',function(v){ return v===''?null:(ETQ_DEF['cond:'+v]!==undefined?etq('cond:'+v):null); });
+  aplicar('nv-promote-subestado-select',function(v){ var ic={Ingresado:'🆕',Bienvenida:'📨',Contactado:'📞',SinRespuesta:'🔕',Participando:'🌱'}[v]; return ic?ic+' '+etqEtapa(v):null; });
   aplicar('nv-promote-select',function(v){ if(v==='Miembro') return '⭐ Promover a '+etq('cond:Miembro'); if(v==='Asistente Bautizado'||v==='Asistente NO Bautizado') return '✅ Promover a '+etq('cond:'+v); return null; });
   aplicar('sa-mfil-estado',function(v){ return v===''?etq('cat:todas'):v==='Participante'?etq('cat:Participante'):v==='Comprometido'?etq('cat:Comprometido'):v==='Reconectar'?etq('cat:Reconectar'):v==='Baja'?etq('cat:Historico'):null; });
 }
 function cfgRenderEtiquetas(wrap){
   var grupos=[['Condiciones (filtro y fichas de Rebaños)',['cond:todas','cond:Miembro','cond:Asistente Bautizado','cond:Asistente NO Bautizado','cond:Historico']],
-              ['Categorías (filtro y ficha de Rebaños)',['cat:todas','cat:Participante','cat:Comprometido','cat:Reconectar','cat:Historico']]];
+              ['Categorías (filtro y ficha de Rebaños)',['cat:todas','cat:Participante','cat:Comprometido','cat:Reconectar','cat:Historico']],
+              ['Etapas de Conexión (grilla, ficha, Tablero, filtros, Dashboard e Historial)',['etapa:Ingresado','etapa:Bienvenida','etapa:Contactado','etapa:SinRespuesta','etapa:Participando']]];
   var h='<div style="font-size:14px;font-weight:600;color:#1F4E79;margin-bottom:6px">🏷️ Etiquetas</div>'+
     '<div style="font-size:12px;color:#6B7280;margin-bottom:1rem;padding:8px 12px;background:#F9FAFB;border-radius:8px">Acá cambiás cómo se <strong>llaman</strong> las Condiciones y Categorías en pantalla. Los datos de las personas no se modifican y las reglas siguen siendo las mismas. Dejá un campo vacío para volver al nombre original.</div>';
   grupos.forEach(function(g){
@@ -4448,7 +4563,7 @@ function cfgRenderConexion(wrap){
   }
   wrap.innerHTML='<div style="font-size:14px;font-weight:600;color:#1F4E79;margin-bottom:6px">🌱 Conexión · Nuevos Contactos</div>'+
     '<div class="card" style="margin-bottom:.75rem">'+
-      filaNum('cfg-nv-alerta','Días para dar la bienvenida',nvDiasAlerta(),1,30,'Un Nuevo en Ingresado se marca ⏰ Atrasado al pasar estos días desde su ingreso sin bienvenida.')+
+      filaNum('cfg-nv-alerta','Días para dar la bienvenida',nvDiasAlerta(),1,30,'Un Nuevo en '+etqEtapa('Ingresado')+' se marca ⏰ Atrasado al pasar estos días desde su ingreso sin bienvenida.')+
       filaNum('cfg-nv-diasresp','Días para el contacto del Responsable',nvDiasContactoResp(),1,60,'Un Nuevo en Bienvenida se marca ⏰ Atrasado al pasar estos días desde la bienvenida sin que su Responsable lo contacte.')+
       filaNum('cfg-nv-semanas','Semanas de ingreso que muestra Conexión al abrir',nvSemanasPeriodo(),1,52,'Solo el filtro de fechas inicial: Conexión abre mostrando a quienes ingresaron en las últimas N semanas ISO (de lunes a domingo). No cambia etapas ni categorías.')+
       filaNum('cfg-nv-asist','Asistencias para pasar a Participando',nvAsistParticipando(),1,20,'Presente en Grupos de Vida o Comunidades NG desde su ingreso, sumando ambos (no hace falta que sean seguidas). Las visitas cargadas por nombre también cuentan.')+
@@ -4488,7 +4603,7 @@ function cfgNvRespAutoHTML(){
   function sel(id,val){ return '<select id="'+id+'" style="width:220px"><option value="">— Sin automático —</option>'+miembros.map(function(m){return '<option value="'+m.id+'"'+(Number(val)===Number(m.id)?' selected':'')+'>'+svcEsc(listName(m))+'</option>';}).join('')+'</select>'; }
   return '<div style="margin:6px 0 12px;padding:10px 12px;background:#F0F9FF;border-radius:8px">'+
     '<label style="font-size:13px;font-weight:600;color:#1F2937;cursor:pointer"><input type="checkbox" id="cfg-nv-ra-activo" '+(ra.activo?'checked':'')+' style="width:auto;margin-right:6px">Responsable automático al pasar a Bienvenida</label>'+
-    '<div style="font-size:11.5px;color:#6B7280;margin:2px 0 8px">Cuando un Nuevo pasa de Ingresado a Bienvenida (primer comentario), su Responsable pasa a ser la persona elegida según su género (reemplaza al que tuviera). Si no tiene género cargado, no se cambia.</div>'+
+    '<div style="font-size:11.5px;color:#6B7280;margin:2px 0 8px">Cuando un Nuevo pasa de '+etqEtapa('Ingresado')+' a '+etqEtapa('Bienvenida')+' (primer comentario), su Responsable pasa a ser la persona elegida según su género (reemplaza al que tuviera). Si no tiene género cargado, no se cambia.</div>'+
     '<div style="display:flex;gap:12px;flex-wrap:wrap"><div><div style="font-size:12px;color:#6B7280">Mujeres</div>'+sel('cfg-nv-ra-mujer',ra.mujerId)+'</div>'+
     '<div><div style="font-size:12px;color:#6B7280">Hombres</div>'+sel('cfg-nv-ra-hombre',ra.hombreId)+'</div></div></div>';
 }
@@ -4587,7 +4702,7 @@ function cfgNvVerRecalculo(){
     inf.map(function(x){
       return '<tr style="border-top:1px solid #F3F4F6"><td style="padding:6px 8px">'+svcEsc(listName(x.m))+'</td><td style="padding:6px 8px;color:#6B7280">'+svcEsc(x.m.fechaRegistro||'sin fecha')+'</td>'+
         '<td style="padding:6px 8px;text-align:center">'+x.asist+' de '+nvAsistParticipando()+'</td>'+
-        '<td style="padding:6px 8px">'+svcEsc(x.de)+' → <strong style="color:'+(x.a==='Participando'?'#065F46':'#1E40AF')+'">'+svcEsc(x.a)+'</strong></td></tr>';
+        '<td style="padding:6px 8px">'+svcEsc(etqEtapa(x.de))+' → <strong style="color:'+(x.a==='Participando'?'#065F46':'#1E40AF')+'">'+svcEsc(etqEtapa(x.a))+'</strong></td></tr>';
     }).join('')+'</tbody></table></div>'+
     '<div style="margin-top:10px;display:flex;gap:8px;justify-content:flex-end"><button class="btn btn-primary" onclick="cfgNvAplicarRecalculo()">✅ Aplicar estos '+inf.length+' cambios</button></div>';
 }
@@ -4631,7 +4746,7 @@ function nvRespTieneUsuario(respId){ return !!respId&&(S.users||[]).some(functio
 function nvIsoDeTs(ts){ var n=Number(ts)||0; return n?new Date(n).toISOString():null; }
 function nvMigBienvCalcular(m){
   var et=m.subEstado||'Ingresado';
-  if(!nvEsNuevoActivo(m)||et==='Bienvenida') return null;
+  if(!nvEsNuevoActivo(m)||et==='Bienvenida'||et==='SinRespuesta') return null;
   var coms=nvComentariosContacto(m);
   if(et==='Ingresado'&&!coms.length) return null;
   // Responsable que va a quedar (en Ingresado, el automático si no tiene)
@@ -4738,6 +4853,112 @@ function cambioReg(m,tipo,de,a,motivo,auto){
   return e;
 }
 function cambioRestaurarA(m,previo){ if(previo===undefined) delete m.cambios; else m.cambios=previo; }
+// ── Fecha de conversión / Fecha de bautismo (zzzzz) ──
+// Fechas únicas: se cargan una vez y solo se corrigen si se cargaron mal. Las carga quien tiene
+// "personas_hitos" en la matriz (por defecto Pastor/a y Coord. Conexión). Cargarla por primera vez no
+// pide motivo; corregir o borrar una ya cargada pide motivo (COMENT_MIN). Todo queda en m.cambios {tipo:'fecha'}.
+var HITO_CAMPOS=[['fechaConversion','Fecha de conversión'],['fechaBautismo','Fecha de bautismo']];
+function canHitosPersona(){ return isSuperAdmin()||canEjecutar('personas_hitos'); }
+// nuevos = {fechaConversion:'dd/mm/aa'|'', fechaBautismo:...}. Devuelve los campos que cambian.
+function hitosCambios(m,nuevos){
+  return HITO_CAMPOS.filter(function(c){ var k=c[0]; return (k in nuevos)&&String((m&&m[k])||'')!==String(nuevos[k]||''); })
+    .map(function(c){ return {campo:c[0],nombre:c[1],de:String((m&&m[c[0]])||''),a:String(nuevos[c[0]]||'')}; });
+}
+function hitosRequiereMotivo(m,nuevos){ return hitosCambios(m,nuevos).some(function(x){return !!x.de;}); }
+function hitosAplicar(m,nuevos,motivo){
+  hitosCambios(m,nuevos).forEach(function(x){
+    var e=cambioReg(m,'fecha',x.de,x.a,x.de?motivo:'');
+    if(e) e.campo=x.campo;
+    if(x.a) m[x.campo]=x.a; else delete m[x.campo];
+  });
+}
+function hitoTexto(c){
+  var n=(HITO_CAMPOS.find(function(x){return x[0]===c.campo;})||[0,'Fecha'])[1];
+  return c.de?n+' corregida: '+c.de+' → '+(c.a||'(sin fecha)'):n+' cargada: '+c.a;
+}
+// Formularios: sin permiso los campos se ven pero no se editan
+function hitosPrepararInputs(ids){
+  var puede=canHitosPersona();
+  ids.forEach(function(id){ var el=document.getElementById(id); if(!el) return; el.disabled=!puede; el.title=puede?'':'Solo la cargan quienes tienen el permiso (Pastores, Coord. Conexión…)'; el.style.background=puede?'':'#F3F4F6'; });
+}
+// ── Historial de Grupos (zzzz) ──
+// Cada movimiento de Grupo de Vida / Comunidad NG queda en m.cambios como {tipo:'grupo'}: grupo principal
+// antes/después (de/a), grupos a los que entra / de los que sale (principal + adicionales), nombres y tipo
+// de cada grupo al momento del cambio (por si después se renombra o elimina), fecha y hora, usuario y motivo.
+// Motivo obligatorio (COMENT_MIN) cuando la persona SALE de algún grupo (cambio o pasa a Sin Asignar);
+// entrar desde Sin Asignar / altas / carga de asistencia no lo pide. Sin claves nuevas de Firestore.
+function grupoRef(id){
+  if(id==null||id===''||Number(id)===0||isNaN(Number(id))) return {n:'Sin Asignar',t:''};
+  var g=(S.groups||[]).find(function(x){return Number(x.id)===Number(id);});
+  if(g) return {n:g.name||('Grupo '+id),t:'gdv'};
+  var c=(S.ngComunidades||[]).find(function(x){return Number(x.id)===Number(id);});
+  if(c) return {n:c.name||('Comunidad '+id),t:'ng'};
+  return {n:'Grupo '+id,t:''};
+}
+function grupoIdStr(v){ return (v==null||v===''||isNaN(Number(v))||Number(v)===0)?'':String(Number(v)); }
+function grupoSet(p,x){
+  var out=[], p0=grupoIdStr(p); if(p0) out.push(p0);
+  (x||[]).forEach(function(v){ var s=grupoIdStr(v); if(s&&out.indexOf(s)<0) out.push(s); });
+  return out;
+}
+// antes/despues = {p: grupoId principal, x: grupoIds adicionales}
+function grupoMovDiff(antes,despues){
+  antes=antes||{}; despues=despues||{};
+  var a=grupoSet(antes.p,antes.x), d=grupoSet(despues.p,despues.x);
+  return {de:grupoIdStr(antes.p),a:grupoIdStr(despues.p),
+    entra:d.filter(function(v){return a.indexOf(v)<0;}),sale:a.filter(function(v){return d.indexOf(v)<0;})};
+}
+function grupoMovRequiereMotivo(antes,despues){ return grupoMovDiff(antes,despues).sale.length>0; }
+function grupoRegCambios(m,antes,despues,motivo,opts){
+  opts=opts||{};
+  var df=grupoMovDiff(antes,despues);
+  if(df.de===df.a&&!df.entra.length&&!df.sale.length) return null;
+  var nombres={}, tipos={};
+  [df.de,df.a].concat(df.entra,df.sale).forEach(function(id){ if(!id||nombres[id]) return; var r=grupoRef(id); nombres[id]=r.n; tipos[id]=r.t; });
+  var e={tipo:'grupo',de:df.de,a:df.a,entra:df.entra,sale:df.sale,nombres:nombres,tipos:tipos,ts:Date.now(),autor:(currentUser&&currentUser.name)||'Sistema'};
+  if(motivo) e.motivo=String(motivo).slice(0,300);
+  if(opts.auto) e.auto=true;
+  if(opts.alta) e.alta=true;
+  m.cambios=(m.cambios||[]).concat([e]);
+  return e;
+}
+function grupoMovNombre(e,id){ return id?((e.nombres&&e.nombres[id])||grupoRef(id).n):'Sin Asignar'; }
+function grupoMovTexto(e){
+  var N=function(id){ return grupoMovNombre(e,id); }, partes=[];
+  var entra=e.entra||[], sale=e.sale||[];
+  if(e.alta) return 'Alta en '+(entra.length?entra.map(N).join(', '):N(e.a));
+  if((e.de||'')!==(e.a||'')) partes.push('Grupo: '+N(e.de)+' → '+N(e.a));
+  var exIn=entra.filter(function(v){return v!==(e.a||'');}), exOut=sale.filter(function(v){return v!==(e.de||'');});
+  if(exIn.length) partes.push('Suma grupo adicional: '+exIn.map(N).join(', '));
+  if(exOut.length) partes.push('Deja grupo adicional: '+exOut.map(N).join(', '));
+  return partes.join(' · ')||'Grupo';
+}
+// (fecha y hora: se usa fmtFechaHora, que ya existe más abajo y acepta ms o ISO)
+// Movimientos de grupos de todas las personas en un rango (consulta de GdV / Comunidades).
+// opts: {desde:'AAAA-MM-DD', hasta:'AAAA-MM-DD', ids:[ids visibles] (null = todos los del tipo), tipo:'gdv'|'ng'}
+function grupoMovimientos(opts){
+  opts=opts||{};
+  var dms=opts.desde?new Date(opts.desde+'T00:00:00').getTime():-Infinity;
+  var hms=opts.hasta?new Date(opts.hasta+'T23:59:59.999').getTime():Infinity;
+  var ids=opts.ids?opts.ids.map(function(x){return String(Number(x));}):null;
+  var visible=function(e,id){
+    if(ids) return ids.indexOf(id)>=0;
+    var t=(e.tipos&&e.tipos[id])||grupoRef(id).t;
+    return !opts.tipo||t===opts.tipo;
+  };
+  var out=[];
+  (S.members||[]).forEach(function(m){
+    (m.cambios||[]).forEach(function(e){
+      if(!e||e.tipo!=='grupo') return;
+      var ts=Number(e.ts)||0; if(ts<dms||ts>hms) return;
+      var otrosEntra=(e.entra||[]).map(function(v){return grupoMovNombre(e,v);}).join(', ')||'Sin Asignar';
+      var otrosSale=(e.sale||[]).map(function(v){return grupoMovNombre(e,v);}).join(', ')||(e.alta?'Alta':'Sin Asignar');
+      (e.entra||[]).forEach(function(id){ if(visible(e,id)) out.push({ts:ts,m:m,gid:id,grupo:grupoMovNombre(e,id),mov:'entra',otro:otrosSale,autor:e.autor||'',motivo:e.motivo||'',auto:!!e.auto}); });
+      (e.sale||[]).forEach(function(id){ if(visible(e,id)) out.push({ts:ts,m:m,gid:id,grupo:grupoMovNombre(e,id),mov:'sale',otro:otrosEntra,autor:e.autor||'',motivo:e.motivo||'',auto:!!e.auto}); });
+    });
+  });
+  return out.sort(function(a,b){return b.ts-a.ts;});
+}
 function saCategoriaBadge(m){
   var c=categoriaDe(m);
   if(c==='Comprometido') return '<span style="background:#EDE9FE;color:#5B21B6;font-size:11px;padding:2px 8px;border-radius:99px;font-weight:600;white-space:nowrap">'+etqCat(c)+'</span>';
@@ -5099,9 +5320,9 @@ function renderMiembrosServicio(){
   }
 }
 // ── Historial: lo último siempre visible, y con un clic se ve todo lo anterior ──
-var HIST_GRUPO={condicion:'condicion',estado:'condicion',categoria:'categoria',servicio:'servicio',comentario:'comentario'};
-var HIST_ICONO={condicion:'🏷️',estado:'🔄',categoria:'⭐',servicio:'🤝',comentario:'💬'};
-var HIST_NOMBRE={todo:'Todo',condicion:'Condición',categoria:'Categoría',servicio:'Servicio',comentario:'Comentarios'};
+var HIST_GRUPO={condicion:'condicion',estado:'condicion',etapa:'condicion',fecha:'condicion',categoria:'categoria',grupo:'grupo',servicio:'servicio',comentario:'comentario'};
+var HIST_ICONO={condicion:'🏷️',estado:'🔄',etapa:'🌱',fecha:'📅',categoria:'⭐',grupo:'👥',servicio:'🤝',comentario:'💬'};
+var HIST_NOMBRE={todo:'Todo',condicion:'Condición / Etapa',categoria:'Categoría',grupo:'Grupo',servicio:'Servicio',comentario:'Comentarios'};
 function histTsDe(f){ var d=new Date(String(f).slice(0,10)+'T12:00:00'); return isNaN(d.getTime())?0:d.getTime(); }
 function histEventos(m){
   var ev=[], cb=m.cambios||[], estDias={};
@@ -5113,8 +5334,15 @@ function histEventos(m){
     else if(c.tipo==='categoria') t='Categoría: '+etqCat(c.de||'Participante')+' → '+etqCat(c.a)+(c.auto?' (automático)':'');
     else if(c.tipo==='estado') t='Estado: '+(c.de||'—')+' → '+(c.a||'—');
     else if(c.tipo==='datos') t='Datos actualizados'+(c.origen?' desde '+c.origen:'')+': '+(c.a||'');
+    else if(c.tipo==='grupo') t=grupoMovTexto(c);
+    else if(c.tipo==='fecha') t=hitoTexto(c);
     else return;
-    ev.push({tipo:c.tipo,ts:c.ts||0,f:f,texto:t,autor:c.autor||'',motivo:c.motivo||''});
+    ev.push({tipo:c.tipo,ts:c.ts||0,f:f,texto:t,autor:c.autor||'',motivo:c.motivo||'',hora:!!c.ts});
+  });
+  // Etapas de Conexión (Ingresado → Bienvenida → Contactado → Participando), con fecha y hora
+  (m.subEstadoHistorial||[]).forEach(function(h){
+    if(!h) return; var ts=Date.parse(h.fecha)||0; if(!ts) return;
+    ev.push({tipo:'etapa',ts:ts,f:dateToStr(new Date(ts)),texto:'Etapa (Conexión): '+(h.de?etqEtapa(h.de):'—')+' → '+(h.a?etqEtapa(h.a):'—'),autor:h.autor||'',motivo:h.comentario||'',hora:true});
   });
   (m.estadoHistorial||[]).forEach(function(h){
     var f=String(h.fecha||'').slice(0,10); if(!f||estDias[f+'|'+h.a]) return;
@@ -5125,14 +5353,14 @@ function histEventos(m){
     if(e.hasta) ev.push({tipo:'servicio',ts:histTsDe(e.hasta)+1,f:e.hasta,texto:'Dejó de servir · '+e.rol+' · '+e.donde,autor:e.autorHasta||'',motivo:''});
   });
   if(saComentariosPuedeVer()) (m.comentarios||[]).forEach(function(c){
-    ev.push({tipo:'comentario',ts:c.ts||0,f:dateToStr(new Date(c.ts||0)),texto:c.texto||'',autor:c.autor||'',motivo:''});
+    ev.push({tipo:'comentario',ts:c.ts||0,f:dateToStr(new Date(c.ts||0)),texto:c.texto||'',autor:c.autor||'',motivo:'',hora:!!c.ts});
   });
   return ev.sort(function(a,b){ return b.ts-a.ts; });
 }
 function histLinea(e,corto){
   var t=svcEsc(e.texto); if(corto&&t.length>110) t=t.slice(0,110)+'…';
   return '<div style="font-size:12.5px;color:#1F2937;word-break:break-word">'+t+'</div>'+
-    '<div style="font-size:11px;color:#9CA3AF">'+fmtAA(e.f)+(e.autor?' · '+svcEsc(e.autor):'')+(e.motivo?' · “'+svcEsc(e.motivo.length>80?e.motivo.slice(0,80)+'…':e.motivo)+'”':'')+'</div>';
+    '<div style="font-size:11px;color:#9CA3AF">'+(e.hora?fmtFechaHora(e.ts):fmtAA(e.f))+(e.autor?' · '+svcEsc(e.autor):'')+(e.motivo?' · “'+svcEsc(e.motivo.length>80?e.motivo.slice(0,80)+'…':e.motivo)+'”':'')+'</div>';
 }
 function histCelda(m,evs,grupo){
   var l=evs.filter(function(e){return HIST_GRUPO[e.tipo]===grupo;});
@@ -5152,7 +5380,7 @@ function renderMiembrosHistorial(){
   var todos=!!(document.getElementById('sa-hist-todos')&&document.getElementById('sa-hist-todos').checked);
   var verCom=saComentariosPuedeVer();
   var th=document.getElementById('sa-hist-th-com'); if(th) th.style.display=verCom?'':'none';
-  var cols=verCom?5:4, filas=[], conCambios=0;
+  var cols=verCom?6:5, filas=[], conCambios=0;
   var lista=window._saMembrosFiltered||[], consulta=lista.length<=5; // pocas personas = se está consultando a alguien puntual: se muestra aunque no tenga cambios
   lista.forEach(function(m){
     var ev=histEventos(m); if(ev.length) conCambios++;
@@ -5163,7 +5391,7 @@ function renderMiembrosHistorial(){
     return '<tr style="vertical-align:top;'+(isBaja?'opacity:0.55;background:#FEF2F2':'')+'">'
       +'<td style="max-width:150px"><span style="cursor:pointer;color:#1F4E79;font-weight:600;word-break:break-word" onclick="saShowDetail('+m.id+',event)">'+svcEsc(listName(m))+'</span>'
       +(f.ev.length?'<div><a href="#" onclick="histVerTodo('+m.id+');return false" style="font-size:11.5px;color:#1F4E79;font-weight:600">📜 Ver historial completo ('+f.ev.length+')</a></div>':'')+'</td>'
-      +(f.ev.length?'<td>'+histCelda(m,f.ev,'condicion')+'</td><td>'+histCelda(m,f.ev,'categoria')+'</td><td>'+histCelda(m,f.ev,'servicio')+'</td>'
+      +(f.ev.length?'<td>'+histCelda(m,f.ev,'condicion')+'</td><td>'+histCelda(m,f.ev,'categoria')+'</td><td>'+histCelda(m,f.ev,'grupo')+'</td><td>'+histCelda(m,f.ev,'servicio')+'</td>'
         +(verCom?'<td>'+histCelda(m,f.ev,'comentario')+'</td>':'')
         :'<td colspan="'+(cols-1)+'" style="text-align:center;color:#9CA3AF;padding:1.2rem">Todavía no hay cambios registrados con estos filtros</td>')+'</tr>';
   }).join('')||'<tr><td colspan="'+cols+'" style="text-align:center;color:#9CA3AF;padding:1.5rem">Todavía no hay cambios registrados con estos filtros</td></tr>';
@@ -5172,7 +5400,7 @@ function renderMiembrosHistorial(){
 // Línea de tiempo de una persona (ficha), con filtro por tipo
 function histTimelineHTML(m,filtro){
   filtro=filtro||'todo';
-  var ev=histEventos(m), tipos=['todo','condicion','categoria','servicio']; if(saComentariosPuedeVer()) tipos.push('comentario');
+  var ev=histEventos(m), tipos=['todo','condicion','categoria','grupo','servicio']; if(saComentariosPuedeVer()) tipos.push('comentario');
   var chips='<div style="display:flex;gap:6px;flex-wrap:wrap;margin-bottom:10px">'+tipos.map(function(t){
     var on=t===filtro;
     return '<button type="button" onclick="histFiltro('+m.id+',\''+t+'\')" style="font-size:12px;padding:4px 10px;border-radius:99px;cursor:pointer;border:1px solid '+(on?'#1F4E79':'#E5E7EB')+';background:'+(on?'#1F4E79':'#fff')+';color:'+(on?'#fff':'#374151')+'">'+HIST_NOMBRE[t]+'</button>';
@@ -5181,7 +5409,7 @@ function histTimelineHTML(m,filtro){
   var cuerpo=l.length?l.map(function(e){
     return '<div style="display:flex;gap:8px;padding:8px 0;border-bottom:1px solid #F3F4F6"><div style="font-size:15px">'+HIST_ICONO[e.tipo]+'</div><div>'+histLinea(e,false)+'</div></div>';
   }).join(''):'<div style="color:#9CA3AF;font-size:13px;padding:6px 0">Sin cambios registrados todavía.</div>';
-  return chips+cuerpo+'<div style="font-size:11px;color:#9CA3AF;margin-top:8px">Se registra desde que se publicó esta función; la fecha de ingreso es el alta.</div>';
+  return chips+cuerpo+'<div style="font-size:11px;color:#9CA3AF;margin-top:8px">Se registra desde que se publicó cada función (los cambios de grupo, desde noviembre 2026); la fecha de ingreso es el alta.</div>';
 }
 function histFiltro(id,tipo){
   var m=S.members.find(function(x){return Number(x.id)===Number(id);}); var el=document.getElementById('sa-detail-historial');
@@ -5755,6 +5983,8 @@ function saShowDetail(id,event){
     + saDetailLabel('Teléfono', m.tel||'—')
     + saDetailLabel('Fecha nacimiento', saFmtDate(m.fnac)||'—')
     + saDetailLabel('Edad', saCalcEdad(m.fnac))
+    + saDetailLabel('Fecha de conversión', m.fechaConversion||'—')
+    + saDetailLabel('Fecha de bautismo', m.fechaBautismo||'—')
     + saDetailLabel('Barrio / Ciudad', m.dir||'—', true);
 
   // ── Tabs 3-5: en construcción ──
@@ -5917,6 +6147,8 @@ function saOpenNewMember(){
   document.getElementById('sa-mf-title').textContent='Nueva persona';
   ['sa-mf-nombre','sa-mf-apellido','sa-mf-tel','sa-mf-dir'].forEach(id=>{const el=document.getElementById(id);if(el)el.value='';});
   const fnac=document.getElementById('sa-mf-fnac');if(fnac)fnac.value='';
+  ['sa-mf-fconversion','sa-mf-fbautismo'].forEach(function(id){ const el=document.getElementById(id); if(el) el.value=''; });
+  hitosPrepararInputs(['sa-mf-fconversion','sa-mf-fbautismo']);
   const dniReset=document.getElementById('sa-mf-dni');if(dniReset)dniReset.value='';
   document.getElementById('sa-mf-genero').value='H';
   document.getElementById('sa-mf-condicion').value='Asistente';
@@ -5955,6 +6187,9 @@ function saEditMember(id){
   document.getElementById('sa-mf-tel').value=m.tel||'';
   document.getElementById('sa-mf-dir').value=m.dir||'';
   const fnac=document.getElementById('sa-mf-fnac');if(fnac)fnac.value=m.fnac?fmtAA(m.fnac):'';
+  const fconvEl=document.getElementById('sa-mf-fconversion');if(fconvEl)fconvEl.value=m.fechaConversion||'';
+  const fbautEl=document.getElementById('sa-mf-fbautismo');if(fbautEl)fbautEl.value=m.fechaBautismo||'';
+  hitosPrepararInputs(['sa-mf-fconversion','sa-mf-fbautismo']);
   const dniEl=document.getElementById('sa-mf-dni');if(dniEl)dniEl.value=m.dni||'';
   saBuildRoleSelector(m.roles||[]);
   saBuildGruposExtra(m.grupoIds||[]);
@@ -5997,6 +6232,14 @@ async function saSaveMember(){
     dni:(document.getElementById('sa-mf-dni')?.value||'').trim(),
     _ts:Date.now()
   };
+  // Fechas de conversión y bautismo: solo con permiso; dd/mm/aa, no futuras; corregir pide motivo
+  let hitosNuevos=null, hitosMotivo='';
+  if(canHitosPersona()){
+    hitosNuevos={fechaConversion:(document.getElementById('sa-mf-fconversion')?.value||'').trim(),fechaBautismo:(document.getElementById('sa-mf-fbautismo')?.value||'').trim()};
+    const eC=fechaHitoError(hitosNuevos.fechaConversion,'Fecha de conversión'), eB=fechaHitoError(hitosNuevos.fechaBautismo,'Fecha de bautismo');
+    if(eC){ markFieldError(document.getElementById('sa-mf-fconversion'),eC); alert(eC); return; }
+    if(eB){ markFieldError(document.getElementById('sa-mf-fbautismo'),eB); alert(eB); return; }
+  }
   // Fecha de ingreso: solo Super Admin puede modificarla
   if(isSuperAdmin()){
     const fiInput=document.getElementById('sa-mf-fechaingreso');
@@ -6008,13 +6251,36 @@ async function saSaveMember(){
   let target;
   let snapshotPrevio=null;
   let esNuevo=false;
+  if(hitosNuevos&&saEditingMemberId){
+    const tH=S.members.find(x=>Number(x.id)===Number(saEditingMemberId));
+    if(tH&&hitosRequiereMotivo(tH,hitosNuevos)){
+      const motH=await saPedirMotivo('Motivo de la corrección de fecha de '+fullName(tH),'La fecha de conversión / bautismo ya estaba cargada. Queda en el historial. Mínimo '+COMENT_MIN+' caracteres.');
+      if(motH===null) return;
+      hitosMotivo=motH.trim();
+    }
+  }
+  // Historial de Grupos: si la persona sale de algún grupo, el motivo es obligatorio (antes de tocar nada)
+  let grupoAntes=null, grupoMotivo='';
+  if(saEditingMemberId){
+    const tPrev=S.members.find(x=>Number(x.id)===Number(saEditingMemberId));
+    if(tPrev){
+      grupoAntes={p:tPrev.grupoId,x:tPrev.grupoIds||[]};
+      if(grupoMovRequiereMotivo(grupoAntes,{p:data.grupoId,x:data.grupoIds})){
+        const mot=await saPedirMotivo('Motivo del cambio de grupo de '+fullName(tPrev),'Queda en el historial de la persona. Mínimo '+COMENT_MIN+' caracteres.');
+        if(mot===null) return; // cancelado: no se guarda nada
+        grupoMotivo=mot.trim();
+      }
+    }
+  }
   if(saEditingMemberId){
     target=S.members.find(x=>Number(x.id)===Number(saEditingMemberId));
-    if(target){ snapshotPrevio=Object.assign({},target); Object.assign(target,data); cambioReg(target,'condicion',snapshotPrevio.condicion,data.condicion); nvAsegurarDatosNuevo(target); } // Estado no se toca acá — se cambia solo con Dar de baja/Reactivar
+    if(target){ snapshotPrevio=Object.assign({},target); Object.assign(target,data); if(grupoAntes) grupoRegCambios(target,grupoAntes,{p:data.grupoId,x:data.grupoIds},grupoMotivo); if(hitosNuevos) hitosAplicar(target,hitosNuevos,hitosMotivo); cambioReg(target,'condicion',snapshotPrevio.condicion,data.condicion); nvAsegurarDatosNuevo(target); } // Estado no se toca acá — se cambia solo con Dar de baja/Reactivar
   } else {
     esNuevo=true;
     if(!nvConfirmarAltaSiHayParecido(nombre,apellido,data.tel)) return;
     target=Object.assign({id:Date.now(),estado:'Activo'},data,altaFirma('Rebaños'));
+    grupoRegCambios(target,{p:null,x:[]},{p:data.grupoId,x:data.grupoIds},'Alta en Rebaños',{auto:true,alta:true});
+    if(hitosNuevos) hitosAplicar(target,hitosNuevos,'');
     nvAsegurarDatosNuevo(target);
     S.members.push(target);
   }
@@ -6075,7 +6341,7 @@ function saPedirMotivo(titulo,ayuda,minimo){
   return new Promise(function(resolve){
     var ov=document.getElementById('sa-motivo-overlay'); if(ov) ov.remove();
     ov=document.createElement('div'); ov.id='sa-motivo-overlay';
-    ov.style.cssText='position:fixed;inset:0;background:rgba(0,0,0,.55);z-index:960;display:flex;align-items:center;justify-content:center;padding:1rem';
+    ov.style.cssText='position:fixed;inset:0;background:rgba(0,0,0,.55);z-index:10050;display:flex;align-items:center;justify-content:center;padding:1rem';
     ov.innerHTML='<div style="background:#fff;border-radius:14px;padding:1.25rem;width:100%;max-width:400px;box-shadow:0 12px 40px rgba(0,0,0,.3)">'+
       '<div style="font-size:15px;font-weight:700;color:#1F4E79;margin-bottom:4px">'+svcEsc(titulo)+'</div>'+
       '<div style="font-size:12.5px;color:#6B7280;margin-bottom:8px">'+svcEsc(ayuda||'')+'</div>'+
@@ -6845,7 +7111,7 @@ async function ngDeleteComunidad(id){
   var involucradosFn=(ng.liderIds||[]).concat(ng.colaboradorIds||[]);
   var snapFunciones=funcionesAutoSnapshot(involucradosFn);
   funcionesAutoAdoptar(involucradosFn);
-  var fotosIntNg=gdvDesasignarIntegrantes(id);
+  var fotosIntNg=gdvDesasignarIntegrantes(id,'La Comunidad fue eliminada');
   S.ngComunidades=S.ngComunidades.filter(function(x){return Number(x.id)!==Number(id);});
   funcionesAutoReconciliar(involucradosFn);
   var fotosCuentas=cuentasSincronizar(involucradosFn,id);
@@ -6924,22 +7190,24 @@ function inactLineaPersonas(etiqueta, ids){
   return '• '+etiqueta+' ('+n.length+'): '+(n.length>8?n.slice(0,8).join(', ')+' y '+(n.length-8)+' más':n.join(', '));
 }
 // GdV: integrantes ACTIVOS de un Grupo pasan a Sin Asignar. Devuelve la foto para revertir.
-function gdvDesasignarIntegrantes(gid){
+function gdvDesasignarIntegrantes(gid,motivo){
   var fotos=[];
   (S.members||[]).forEach(function(m){
     if(m.estado==='Baja') return;
     var enPrincipal=Number(m.grupoId)===Number(gid), enLista=(m.grupoIds||[]).map(Number).includes(Number(gid));
     if(!enPrincipal&&!enLista) return;
-    fotos.push({m:m,tenia:{grupoId:Object.prototype.hasOwnProperty.call(m,'grupoId'),grupoIds:Object.prototype.hasOwnProperty.call(m,'grupoIds')},grupoId:m.grupoId,grupoIds:m.grupoIds,_ts:m._ts});
+    fotos.push({m:m,tenia:{grupoId:Object.prototype.hasOwnProperty.call(m,'grupoId'),grupoIds:Object.prototype.hasOwnProperty.call(m,'grupoIds'),cambios:Object.prototype.hasOwnProperty.call(m,'cambios')},grupoId:m.grupoId,grupoIds:m.grupoIds,cambios:m.cambios,_ts:m._ts});
+    var gAntes={p:m.grupoId,x:m.grupoIds||[]};
     if(enLista) m.grupoIds=(m.grupoIds||[]).filter(function(x){return Number(x)!==Number(gid);});
     if(enPrincipal) m.grupoId=(m.grupoIds&&m.grupoIds.length)?m.grupoIds[0]:null;
+    grupoRegCambios(m,gAntes,{p:m.grupoId,x:m.grupoIds||[]},motivo||'El Grupo pasó a inactivo',{auto:true});
     m._ts=Date.now();
   });
   return fotos;
 }
 function gdvRevertirIntegrantes(fotos){
   (fotos||[]).forEach(function(f){
-    ['grupoId','grupoIds'].forEach(function(k){ if(f.tenia[k]) f.m[k]=f[k]; else delete f.m[k]; });
+    ['grupoId','grupoIds','cambios'].forEach(function(k){ if(f.tenia[k]) f.m[k]=f[k]; else delete f.m[k]; });
     if(f._ts===undefined) delete f.m._ts; else f.m._ts=f._ts;
   });
 }
@@ -12382,7 +12650,7 @@ async function cfgDeleteGroup(id){
   var snapFunciones=funcionesAutoSnapshot(involucradosFn);
   funcionesAutoAdoptar(involucradosFn);
   var gruposAntes=S.groups;
-  var fotosInt=gdvDesasignarIntegrantes(g.id);
+  var fotosInt=gdvDesasignarIntegrantes(g.id,'El Grupo fue eliminado');
   S.groups=S.groups.filter(function(x){ return Number(x.id)!==Number(id); });
   funcionesAutoReconciliar(involucradosFn);
   var fotosCuentas=cuentasSincronizar(involucradosFn,g.id);
@@ -12483,7 +12751,7 @@ async function cfgToggleGrupoActivo(id){
   var snapFunciones=funcionesAutoSnapshot(involucradosFn);
   funcionesAutoAdoptar(involucradosFn);
   g.estado=nuevoEstado;
-  if(nuevoEstado==='Inactivo'){ g.facId=null; g.facId2=null; fotosInt=gdvDesasignarIntegrantes(g.id); }
+  if(nuevoEstado==='Inactivo'){ g.facId=null; g.facId2=null; fotosInt=gdvDesasignarIntegrantes(g.id,'El Grupo pasó a inactivo'); }
   funcionesAutoReconciliar(involucradosFn);
   // Cuentas de usuario: dejan el Grupo y, si ya no facilitan, vuelven a la Función Base
   var fotosCuentas=nuevoEstado==='Inactivo'?cuentasSincronizar(involucradosFn,g.id):[];
@@ -12960,14 +13228,16 @@ function buildGdVHTML(){
   if(isGdVFacilitador()){
     // Scoped role: only their cargar + historial
     tabs='<button class="nav-btn active" onclick="gdvTab(\'cargar\',this)">✏️ Cargar asistencia</button>'
-        +'<button class="nav-btn" onclick="gdvTab(\'mihistorial\',this)">📋 Mi historial</button>';
+        +'<button class="nav-btn" onclick="gdvTab(\'mihistorial\',this)">📋 Mi historial</button>'
+        +'<button class="nav-btn" onclick="gdvTab(\'movimientos\',this)">🔀 Movimientos</button>';
   } else {
     if(isSuperAdmin()||canScreen('gdv_dashboard'))
       tabs+='<button class="nav-btn active" onclick="gdvTab(\'dashboard\',this)">📊 Dashboard</button>';
     if(isSuperAdmin()||canEjecutar('gdv_cargar'))
       tabs+='<button class="nav-btn'+(tabs?' ':' active')+'" onclick="gdvTab(\'cargar\',this)">✏️ Cargar</button>';
     if(isSuperAdmin()||canScreen('gdv_registros'))
-      tabs+='<button class="nav-btn" onclick="gdvTab(\'registros\',this)">📋 Registros</button>';
+      tabs+='<button class="nav-btn" onclick="gdvTab(\'registros\',this)">📋 Registros</button>'
+          +'<button class="nav-btn" onclick="gdvTab(\'movimientos\',this)">🔀 Movimientos</button>';
     if(!tabs)
       tabs='<button class="nav-btn active" onclick="gdvTab(\'cargar\',this)">✏️ Sin acceso</button>';
   }
@@ -13132,6 +13402,7 @@ function buildGdVHTML(){
       <div id="gdv-hist-detail" style="display:none" class="card"><div class="card-title" id="gdv-hist-detail-title">Detalle</div><div id="gdv-hist-detail-body"></div></div>
       <div class="card"><div class="card-title">📈 Evolución</div><div class="chart-wrap"><canvas id="gdv-chart-fac"></canvas></div></div>
     </div>
+    <div id="gdv-tab-movimientos" class="section-tab" style="display:none"></div>
     <div id="gdv-tab-registros" class="section-tab">
       <div style="display:flex;gap:8px;margin-bottom:1rem;flex-wrap:wrap">
         <select id="gdv-reg-grupo" onchange="gdvRenderRegistros()" style="flex:1"><option value="">Todos los grupos</option></select>
@@ -13149,7 +13420,7 @@ function gdvTab(id,btn){
     navBtns.forEach(function(b){b.classList.remove('active');});
     if(btn) btn.classList.add('active');
 
-    var allTabs=['dashboard','cargar','registros','mihistorial'];
+    var allTabs=['dashboard','cargar','registros','mihistorial','movimientos'];
     allTabs.forEach(function(t){
       var el=document.getElementById('gdv-tab-'+t);
       if(el) el.style.display=(t===id)?'block':'none';
@@ -13159,12 +13430,13 @@ function gdvTab(id,btn){
     else if(id==='cargar') gdvInitFacForm();
     else if(id==='registros') gdvRenderRegistros();
     else if(id==='mihistorial') gdvRenderMyHistory();
+    else if(id==='movimientos') movRender(document.getElementById('gdv-tab-movimientos'),'gdv');
   }catch(e){console.error('gdvTab error:',e);}
 }
 
 function initGdV(){
   // Set initial tab visibility
-  var allTabs=['dashboard','cargar','registros','mihistorial'];
+  var allTabs=['dashboard','cargar','registros','mihistorial','movimientos'];
   allTabs.forEach(function(t){
     var el=document.getElementById('gdv-tab-'+t);
     if(el) el.style.display='none';
@@ -13663,7 +13935,8 @@ async function gdvSaveRecord(){
       m=S.members.find(function(x){return fullName(x).toLowerCase()===nombreBuscado.toLowerCase();});
     }
     if(m&&!m.grupoId){
-      vinculosPrevios.push({m:m,tenia:Object.prototype.hasOwnProperty.call(m,'grupoId'),grupoId:m.grupoId,_ts:m._ts});
+      vinculosPrevios.push({m:m,tenia:Object.prototype.hasOwnProperty.call(m,'grupoId'),grupoId:m.grupoId,_ts:m._ts,teniaC:Object.prototype.hasOwnProperty.call(m,'cambios'),cambios:m.cambios});
+      grupoRegCambios(m,{p:m.grupoId,x:m.grupoIds||[]},{p:gid,x:m.grupoIds||[]},'Agregado/a desde Cargar Asistencia del '+fmtAA(fecha),{auto:true});
       m.grupoId=gid; // Assign to this group
       m._ts=Date.now();
       membersUpdated=true;
@@ -13677,7 +13950,7 @@ async function gdvSaveRecord(){
       if(typeof window.fbUpload==='function') await window.fbUpload(true);
     }catch(e){
       nvRevertirEtapas(fotosEtapa);
-      vinculosPrevios.forEach(function(v){ if(v.tenia) v.m.grupoId=v.grupoId; else delete v.m.grupoId; if(v._ts===undefined) delete v.m._ts; else v.m._ts=v._ts; });
+      vinculosPrevios.forEach(function(v){ if(v.tenia) v.m.grupoId=v.grupoId; else delete v.m.grupoId; if(v.teniaC) v.m.cambios=v.cambios; else delete v.m.cambios; if(v._ts===undefined) delete v.m._ts; else v.m._ts=v._ts; });
       await saveK(SK.members,S.members);
       alert('El encuentro se guardó, pero no se pudo actualizar a las Personas Nuevas (vínculo con el Grupo / paso a Participando). Verificá tu conexión; se completa solo en el próximo guardado o al abrir Conexión.');
     }
@@ -16464,6 +16737,10 @@ function buildNuevosHTML(){
           <div><label style="font-size:12px;font-weight:600;color:#374151;display:block;margin-bottom:4px">Barrio / Ciudad</label><input type="text" id="nv-edit-barrio" style="width:100%"></div>
         </div>
         <div class="form-row" style="margin-top:8px">
+          <div><label style="font-size:12px;font-weight:600;color:#374151;display:block;margin-bottom:4px">Fecha de conversión</label><input type="text" id="nv-edit-fconversion" placeholder="dd/mm/aa" maxlength="8" inputmode="numeric" oninput="fmtFnac(this)" style="width:100%"></div>
+          <div><label style="font-size:12px;font-weight:600;color:#374151;display:block;margin-bottom:4px">Fecha de bautismo</label><input type="text" id="nv-edit-fbautismo" placeholder="dd/mm/aa" maxlength="8" inputmode="numeric" oninput="fmtFnac(this)" style="width:100%"></div>
+        </div>
+        <div class="form-row" style="margin-top:8px">
           <div><label style="font-size:12px;font-weight:600;color:#374151;display:block;margin-bottom:4px">DNI <span style="font-weight:400;color:#9CA3AF">(opcional)</span></label>
             <input type="text" id="nv-edit-dni" placeholder="Ej: 12345678" maxlength="9" inputmode="numeric" onkeypress="return /[0-9]/.test(event.key)" style="width:100%"></div>
           <div><label style="font-size:12px;font-weight:600;color:#374151;display:block;margin-bottom:4px">Grupo / Comunidad <span style="font-weight:400;color:#9CA3AF">(opcional)</span></label>
@@ -16507,6 +16784,7 @@ function buildNuevosHTML(){
             <option value="Ingresado">🆕 Ingresado</option>
             <option value="Bienvenida">📨 Bienvenida</option>
             <option value="Contactado">📞 Contactado</option>
+            <option value="SinRespuesta">🔕 Sin respuesta</option>
             <option value="Participando">🌱 Participando</option>
           </select>
           <div id="nv-promote-subestado-info" style="font-size:11px;color:#9CA3AF;margin-top:4px"></div>
@@ -16623,7 +16901,7 @@ function buildNuevosHTML(){
 let nvSelectedId=null;
 let nvFiltro='nuevos'; // 'nuevos' | 'historico'
 let nvDraftSeguimientoId=null, nvDraftSeguimientoNombre=null, nvDraftSeguimientoSet=false;
-const NV_SUBESTADO_ORDEN={Ingresado:0,Bienvenida:1,Contactado:2,Participando:3};
+const NV_SUBESTADO_ORDEN={Ingresado:0,Bienvenida:1,Contactado:2,SinRespuesta:3,Participando:4};
 
 // ── Sub-estado de seguimiento (solo aplica mientras condicion==='Nuevo') ──
 function nvDiasAlerta(){
@@ -16665,10 +16943,10 @@ function nvDiasDesdeMs(ms){ if(!ms) return 0; var d=new Date(ms); d.setHours(0,0
 // Devuelve null o {dias, motivo}.
 function nvAtraso(m){
   var et=m&&(m.subEstado||'Ingresado');
-  if(et==='Ingresado'){ var d=nvDiasDesdeIngreso(m); return d>=nvDiasAlerta()?{dias:d,motivo:'Ingresado hace '+d+' días sin bienvenida'}:null; }
+  if(et==='Ingresado'){ var d=nvDiasDesdeIngreso(m); return d>=nvDiasAlerta()?{dias:d,motivo:etqEtapa('Ingresado')+' hace '+d+' días sin bienvenida'}:null; }
   if(et==='Bienvenida'){
     var ms=m.bienvenidaFecha?Date.parse(m.bienvenidaFecha):0, d2=ms?nvDiasDesdeMs(ms):nvDiasDesdeIngreso(m);
-    return d2>=nvDiasContactoResp()?{dias:d2,motivo:'Bienvenida hace '+d2+' días y el Responsable todavía no lo contactó'}:null;
+    return d2>=nvDiasContactoResp()?{dias:d2,motivo:etqEtapa('Bienvenida')+' hace '+d2+' días y el Responsable todavía no lo contactó'}:null;
   }
   return null;
 }
@@ -16677,12 +16955,13 @@ function nvSubEstadoBadge(m){
   const est=m.subEstado||'Ingresado';
   const map={
     Ingresado:  {bg:'#FEF3C7',color:'#92400E',icon:'🆕'},
-    Bienvenida: {bg:'#EDE9FE',color:'#5B21B6',icon:'📨'},
-    Contactado: {bg:'#DBEAFE',color:'#1E40AF',icon:'📞'},
+    Bienvenida: {bg:'#FCE7F3',color:'#9D174D',icon:'📨',bd:'#F9A8D4'},
+    Contactado: {bg:'#DBEAFE',color:'#1E3A8A',icon:'📞',bd:'#60A5FA'},
+    SinRespuesta:{bg:'#F3F4F6',color:'#4B5563',icon:'🔕'},
     Participando:{bg:'#D1FAE5',color:'#065F46',icon:'🌱'},
   };
   const s=map[est]||map.Ingresado;
-  return `<span style="background:${s.bg};color:${s.color};font-size:11px;padding:3px 10px;border-radius:99px;font-weight:600">${s.icon} ${est}</span>`;
+  return `<span style="background:${s.bg};color:${s.color};font-size:11px;padding:3px 10px;border-radius:99px;font-weight:600;${est==='SinRespuesta'?'border:1px dashed #9CA3AF;':s.bd?'border:1px solid '+s.bd+';':''}">${s.icon} ${nvEsc(etqEtapa(map[est]?est:'Ingresado'))}</span>`;
 }
 // ── Configuración de Conexión (Configuración → 🌱 Conexión) ──
 var NV_SEM_DEF=3, NV_ASIST_DEF=3;
@@ -16862,7 +17141,7 @@ var nvVista='grilla';        // 'grilla' | 'tablero'
 var nvColSet='seguimiento';  // 'seguimiento' | 'personales' | 'origen'
 var nvSel={};                // ids seleccionados (acciones múltiples)
 var nvAsignarDestino=null;   // ids a los que se asigna responsable desde el selector
-var NV_ETAPAS=['Ingresado','Bienvenida','Contactado','Participando'];
+var NV_ETAPAS=['Ingresado','Bienvenida','Contactado','SinRespuesta','Participando'];
 
 function nvEsc(t){ return String(t==null?'':t).replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/>/g,'&gt;').replace(/"/g,'&quot;'); }
 function nvGruposDe(m){
@@ -16972,10 +17251,11 @@ function renderNuevos(){
       ind.style.display='';
       var b=r.base, c=function(f){return b.filter(f).length;};
       var defs=[['','Nuevos activos',b.length,'#16A34A'],
-        ['Ingresado','🆕 Ingresados',c(function(m){return (m.subEstado||'Ingresado')==='Ingresado';}),'#92400E'],
-        ['Bienvenida','📨 Bienvenida',c(function(m){return m.subEstado==='Bienvenida';}),'#5B21B6'],
-        ['Contactado','📞 Contactados',c(function(m){return m.subEstado==='Contactado';}),'#1E40AF'],
-        ['Participando','🌱 Participando',c(function(m){return m.subEstado==='Participando';}),'#065F46'],
+        ['Ingresado','🆕 '+nvEsc(etqEtapa('Ingresado')),c(function(m){return (m.subEstado||'Ingresado')==='Ingresado';}),'#92400E'],
+        ['Bienvenida','📨 '+nvEsc(etqEtapa('Bienvenida')),c(function(m){return m.subEstado==='Bienvenida';}),'#BE185D'],
+        ['Contactado','📞 '+nvEsc(etqEtapa('Contactado')),c(function(m){return m.subEstado==='Contactado';}),'#1E40AF'],
+        ['SinRespuesta','🔕 '+nvEsc(etqEtapa('SinRespuesta')),c(function(m){return m.subEstado==='SinRespuesta';}),'#4B5563'],
+        ['Participando','🌱 '+nvEsc(etqEtapa('Participando')),c(function(m){return m.subEstado==='Participando';}),'#065F46'],
         ['atrasados','⏰ Atrasados',c(nvEsAtrasado),'#DC2626'],
         ['sinresp','⏳ Sin responsable',c(function(m){return !m.seguimientoId;}),'#D97706']];
       ind.innerHTML=defs.map(function(d){
@@ -16998,7 +17278,7 @@ function renderNuevos(){
     var d1=document.getElementById('nv-fil-desde')?.value||'', d2=document.getElementById('nv-fil-hasta')?.value||'';
     var per=r.hist?'Histórico':(d1||d2)?('Ingreso '+(d1?fmtAA(d1):'…')+' a '+(d2?fmtAA(d2):'…')):'Todas las fechas';
     var total=r.hist?S.members.filter(function(m){return m.condicion==='Historico'||m.estado==='Baja';}).length:S.members.filter(function(m){return m.condicion==='Nuevo'&&m.estado!=='Baja';}).length;
-    var indTxt={'Ingresado':'Ingresados','Bienvenida':'Bienvenida','Contactado':'Contactados','Participando':'Participando','atrasados':'Atrasados','sinresp':'Sin responsable'}[nvIndFiltro];
+    var indTxt=NV_ETAPAS.indexOf(nvIndFiltro)>=0?etqEtapa(nvIndFiltro):{'atrasados':'Atrasados','sinresp':'Sin responsable'}[nvIndFiltro];
     mo.textContent='Mostrando '+lista.length+' de '+total+' · '+per+(indTxt&&!r.hist?' · '+indTxt:'');
   }
   var countEl=document.getElementById('nv-count'); if(countEl) countEl.textContent=S.members.filter(function(m){return m.condicion==='Nuevo'&&m.estado!=='Baja';}).length;
@@ -17052,6 +17332,27 @@ function nvCeldaEtapa(m,hist){
   var et=m.subEstado||'Ingresado';
   return '<td style="white-space:nowrap">'+nvSubEstadoBadge(m)+(et!=='Participando'?' <span style="font-size:11px;color:#6B7280;margin-left:4px" title="Asistencias en GdV / NG desde su ingreso">'+nvAsistencias(m)+' de '+nvAsistParticipando()+' asist.</span>':'')+'</td>';
 }
+// Desde cuándo está en su etapa actual (o en Histórico): último cambio registrado, con fecha y hora.
+// Ingresado sin historial = fecha de ingreso (sin hora). {ts, hora} o null.
+function nvEtapaDesde(m,hist){
+  if(!m) return null;
+  if(hist){
+    var cb=(m.cambios||[]).filter(function(c){return c&&c.tipo==='condicion'&&c.a==='Historico';});
+    if(cb.length) return {ts:Number(cb[cb.length-1].ts)||0,hora:true};
+    return null;
+  }
+  var et=m.subEstado||'Ingresado', h=(m.subEstadoHistorial||[]);
+  for(var i=h.length-1;i>=0;i--){
+    if(h[i]&&h[i].a===et){ var t=Date.parse(h[i].fecha)||0; if(t) return {ts:t,hora:true}; }
+  }
+  if(et==='Ingresado'){ var fr=nvFechaRegDate(m); if(fr) return {ts:fr.getTime(),hora:false}; }
+  return null;
+}
+function nvCeldaEtapaDesde(m,hist){
+  var d=nvEtapaDesde(m,hist);
+  if(!d||!d.ts) return '<td><span style="color:#9CA3AF">—</span></td>';
+  return '<td style="white-space:nowrap;font-size:12px">'+(d.hora?fmtFechaHora(d.ts):nvFmtFechaMs(d.ts))+'</td>';
+}
 function nvCeldaResp(m){
   var n=nvRespNombre(m), puede=canGestionarNuevos();
   var click=puede?' onclick="nvAsignarResponsableAbrir(['+m.id+'])" style="cursor:pointer;'+(n?'color:#1F4E79;text-decoration:underline dotted':'color:#D97706;font-weight:700')+'" title="Asignar responsable"':(n?'':' style="color:#D97706;font-weight:700"');
@@ -17060,7 +17361,7 @@ function nvCeldaResp(m){
 function nvCeldaUltimo(m,hist){
   var t=nvUltimoContacto(m), at=hist?null:nvAtraso(m), sub='';
   if(!hist&&m.subEstado==='Bienvenida'&&m.bienvenidaFecha)
-    sub='<div style="font-size:11px;color:#5B21B6">📨 Bienvenida '+nvFmtFechaMs(Date.parse(m.bienvenidaFecha))+(m.bienvenidaPor?' · '+nvEsc(String(m.bienvenidaPor).split(' ')[0]):'')+' · espera al Responsable</div>';
+    sub='<div style="font-size:11px;color:#BE185D">📨 '+nvEsc(etqEtapa('Bienvenida'))+' '+nvFmtFechaMs(Date.parse(m.bienvenidaFecha))+(m.bienvenidaPor?' · '+nvEsc(String(m.bienvenidaPor).split(' ')[0]):'')+' · espera al Responsable</div>';
   else if(!hist&&m.subEstado==='Contactado'&&m.contactadoPor)
     sub='<div style="font-size:11px;color:#6B7280">contactó '+nvEsc(String(m.contactadoPor).split(' ')[0])+'</div>';
   return '<td style="white-space:nowrap">'+(t?nvFmtFechaMs(t):'<span style="color:#9CA3AF">—</span>')+sub+
@@ -17090,19 +17391,20 @@ function nvGrillaHTML(lista,hist){
     filas=lista.map(function(m){
       return '<tr'+(nvSel[m.id]?' class="sel"':'')+'>'+nvCeldaPersona(m,conSel)+'<td>'+nvEsc(m.origen||'—')+'</td><td>'+nvEsc(m.comoNosConocio||'—')+'</td><td style="max-width:260px;font-style:italic;color:#374151">'+nvEsc(m.motivoContacto||'—')+'</td><td>'+nvEsc(m.cargadoPor||'—')+'</td>'+nvCeldaIngreso(m)+'</tr>'; });
   } else {
-    cols=['Edad','Ingreso','Etapa','Responsable','Último contacto','Grupo / Comunidad','Mensajes'];
+    cols=['Edad','Ingreso','Etapa','En la etapa desde','Responsable','Último contacto','Grupo / Comunidad','Mensajes'];
     filas=lista.map(function(m){
       var atr=!hist&&nvEsAtrasado(m);
-      return '<tr class="'+(nvSel[m.id]?'sel ':'')+(atr?'atr':'')+'">'+nvCeldaPersona(m,conSel)+nvCeldaEdad(m)+nvCeldaIngreso(m)+nvCeldaEtapa(m,hist)+nvCeldaResp(m)+nvCeldaUltimo(m,hist)+nvCeldaGrupo(m)+nvCeldaAcciones(m,hist)+'</tr>'; });
+      return '<tr class="'+(nvSel[m.id]?'sel ':'')+(atr?'atr':'')+'">'+nvCeldaPersona(m,conSel)+nvCeldaEdad(m)+nvCeldaIngreso(m)+nvCeldaEtapa(m,hist)+nvCeldaEtapaDesde(m,hist)+nvCeldaResp(m)+nvCeldaUltimo(m,hist)+nvCeldaGrupo(m)+nvCeldaAcciones(m,hist)+'</tr>'; });
   }
   return '<div class="nv-grid-wrap"><table class="nv-grid"><thead><tr><th>'+thSel+'Persona</th>'+cols.map(function(c){return '<th>'+c+'</th>';}).join('')+'</tr></thead><tbody>'+filas.join('')+'</tbody></table></div>';
 }
 function nvTableroHTML(lista){
   var dias=nvDiasAlerta(), diasR=nvDiasContactoResp();
-  var cab={Ingresado:['🆕 Ingresado','Dar la bienvenida en '+dias+' día'+(dias!==1?'s':''),'#FEF3C7','#92400E'],
-           Bienvenida:['📨 Bienvenida','Le toca al Responsable · contactar en '+diasR+' día'+(diasR!==1?'s':''),'#EDE9FE','#5B21B6'],
-           Contactado:['📞 Contactado','Invitar a un grupo','#DBEAFE','#1E40AF'],
-           Participando:['🌱 Participando','Acompañar la integración · se pasa sola con '+nvAsistParticipando()+' asistencias','#D1FAE5','#065F46']};
+  var cab={Ingresado:['🆕 '+nvEsc(etqEtapa('Ingresado')),'Dar la bienvenida en '+dias+' día'+(dias!==1?'s':''),'#FEF3C7','#92400E'],
+           Bienvenida:['📨 '+nvEsc(etqEtapa('Bienvenida')),'Le toca al Responsable · contactar en '+diasR+' día'+(diasR!==1?'s':''),'#FCE7F3','#9D174D'],
+           Contactado:['📞 '+nvEsc(etqEtapa('Contactado')),'Invitar a un grupo','#DBEAFE','#1E40AF'],
+           SinRespuesta:['🔕 '+nvEsc(etqEtapa('SinRespuesta')),'Le escribimos y no responde · ✅ Respondió cuando conteste','#F3F4F6','#4B5563'],
+           Participando:['🌱 '+nvEsc(etqEtapa('Participando')),'Acompañar la integración · se pasa sola con '+nvAsistParticipando()+' asistencias','#D1FAE5','#065F46']};
   return '<div class="nv-tab-cols">'+NV_ETAPAS.map(function(et){
     var l=lista.filter(function(m){return (m.subEstado||'Ingresado')===et;}), c=cab[et];
     return '<div class="nv-tab-col"><div style="background:'+c[2]+';color:'+c[3]+';border-radius:8px;padding:6px 10px;margin-bottom:8px"><div style="font-weight:700;font-size:13px">'+c[0]+' ('+l.length+')</div><div style="font-size:11px">'+c[1]+'</div></div>'+
@@ -17114,7 +17416,8 @@ function nvTableroHTML(lista){
           '<div style="color:#6B7280;margin-top:2px">'+(g.length?nvEsc(g.map(function(x){return x.name;}).join(', ')):'<span style="color:#F59E0B">Sin grupo</span>')+' · '+nvDiasDesdeIngreso(m)+' días desde el ingreso</div>'+
           '<div style="margin-top:2px">👤 '+(resp?nvEsc(resp):'<span style="color:#D97706;font-weight:700">Sin asignar</span>')+(t?' · último contacto '+nvHaceDias(t):'')+'</div>'+
           (et!=='Participando'?'<div style="color:#6B7280;margin-top:2px">'+nvAsistencias(m)+' de '+nvAsistParticipando()+' asistencias</div>':'')+
-          (et==='Ingresado'&&canContactarNuevos()?'<button class="btn btn-sm" style="margin-top:6px;background:#F5F3FF;border-color:#DDD6FE;color:#5B21B6;font-weight:600" onclick="nvOpenContactar('+m.id+')">📨 Registrar bienvenida</button>':'')+
+          (et==='Ingresado'&&canContactarNuevos()?'<button class="btn btn-sm" style="margin-top:6px;background:#FDF2F8;border-color:#F9A8D4;color:#9D174D;font-weight:600" onclick="nvOpenContactar('+m.id+')">📨 Registrar bienvenida</button>':'')+
+          nvSinRespBoton(m,'margin-top:6px')+
           (et==='Bienvenida'&&nvEsResponsableYo(m)?'<button class="btn btn-sm" style="margin-top:6px;background:#EFF6FF;border-color:#BFDBFE;color:#1D4ED8;font-weight:600" onclick="nvFichaAbrir('+m.id+')">📞 Registrar contacto → Contactado</button>':'')+
         '</div>';
       }).join(''):'<div style="font-size:12px;color:#9CA3AF;text-align:center;padding:12px">Nadie en esta etapa</div>')+'</div>';
@@ -17134,7 +17437,7 @@ function nvRenderSelBar(){
   bar.innerHTML='<span style="font-size:13px;color:#1E40AF;font-weight:600">'+ids.length+' seleccionado'+(ids.length!==1?'s':'')+'</span>'+
     '<div style="display:flex;gap:6px;flex-wrap:wrap;align-items:center">'+
       '<button class="btn btn-sm" onclick="nvAsignarResponsableAbrir(nvSelIds())">👤 Asignar responsable</button>'+
-      '<select onchange="nvCambiarEtapaLote(nvSelIds(),this.value);this.value=\'\'" style="width:auto;font-size:12px;padding:5px 7px"><option value="">🔀 Cambiar etapa…</option><option value="Ingresado">🆕 Ingresado</option><option value="Bienvenida">📨 Bienvenida</option><option value="Contactado">📞 Contactado</option></select>'+
+      '<select onchange="nvCambiarEtapaLote(nvSelIds(),this.value);this.value=\'\'" style="width:auto;font-size:12px;padding:5px 7px"><option value="">🔀 Cambiar etapa…</option><option value="Ingresado">🆕 '+nvEsc(etqEtapa('Ingresado'))+'</option><option value="Bienvenida">📨 '+nvEsc(etqEtapa('Bienvenida'))+'</option><option value="Contactado">📞 '+nvEsc(etqEtapa('Contactado'))+'</option><option value="SinRespuesta">🔕 '+nvEsc(etqEtapa('SinRespuesta'))+'</option></select>'+
       '<button class="btn btn-sm" onclick="nvExportarSeleccion()">📥 Exportar selección</button>'+
       '<button class="btn btn-sm" onclick="nvSel={};renderNuevos()">✕ Quitar selección</button>'+
     '</div>';
@@ -17190,19 +17493,28 @@ function nvMarcarEtapaManual(m,de,a,autor,ahora,conRespAuto){
 }
 async function nvCambiarEtapaLote(ids,etapa){
   if(!etapa||!nvPuedeSeleccionar()) return;
-  if(etapa==='Participando'){ alert('A Participando se pasa sola al sumar '+nvAsistParticipando()+' asistencias.'); return; }
+  if(etapa==='Participando'){ alert('A '+etqEtapa('Participando')+' se pasa sola al sumar '+nvAsistParticipando()+' asistencias.'); return; }
   var objetivo=S.members.filter(function(m){return ids.indexOf(Number(m.id))>=0&&nvEsNuevoActivo(m);});
   var part=objetivo.filter(function(m){return m.subEstado==='Participando';});
-  var cambian=objetivo.filter(function(m){return m.subEstado!=='Participando'&&(m.subEstado||'Ingresado')!==etapa;});
-  if(!cambian.length){ alert(part.length?'Las personas en Participando no se cambian a mano (es automático por asistencias). No hay otros cambios para hacer.':'Ya están todos en '+etapa+'.'); return; }
-  if(!confirm('Pasar a '+etapa+' a '+cambian.length+' persona'+(cambian.length!==1?'s':'')+'?'+(part.length?'\n\n('+part.length+' en Participando no se tocan: es automático.)':''))) return;
+  var noSR=etapa==='SinRespuesta'?objetivo.filter(function(m){return m.subEstado!=='Participando'&&['Bienvenida','Contactado','SinRespuesta'].indexOf(m.subEstado||'Ingresado')<0;}):[];
+  var cambian=objetivo.filter(function(m){return m.subEstado!=='Participando'&&(m.subEstado||'Ingresado')!==etapa&&noSR.indexOf(m)<0;});
+  if(!cambian.length){ alert(part.length||noSR.length?'No hay cambios para hacer: '+etqEtapa('Participando')+' es automático'+(noSR.length?' y a '+etqEtapa('SinRespuesta')+' solo se pasa desde '+etqEtapa('Bienvenida')+' o '+etqEtapa('Contactado'):'')+'.':'Ya están todos en '+etqEtapa(etapa)+'.'); return; }
+  if(!confirm('Pasar a '+etqEtapa(etapa)+' a '+cambian.length+' persona'+(cambian.length!==1?'s':'')+'?'+(part.length?'\n\n('+part.length+' en '+etqEtapa('Participando')+' no se tocan: es automático.)':'')+(noSR.length?'\n('+noSR.length+' no están en '+etqEtapa('Bienvenida')+' o '+etqEtapa('Contactado')+': no se tocan.)':''))) return;
+  // Pasar a Sin respuesta o sacar de ahí pide comentario (uno para todos)
+  var motLote='Cambio múltiple desde la grilla';
+  if(etapa==='SinRespuesta'||cambian.some(function(m){return m.subEstado==='SinRespuesta';})){
+    var mt=await saPedirMotivo('Comentario del cambio a '+etqEtapa(etapa),'Queda en el historial y en los comentarios de cada persona. Mínimo '+COMENT_MIN+' caracteres.');
+    if(mt===null) return;
+    motLote=mt.trim();
+  }
   var fotos=[], ahora=new Date().toISOString(), autor=(currentUser&&currentUser.name)||'Sistema';
   cambian.forEach(function(m){
     fotos.push({m:m,foto:Object.assign({},m)});
     var de=m.subEstado||'Ingresado';
     m.subEstado=etapa;
     nvMarcarEtapaManual(m,de,etapa,autor,ahora,true);
-    m.subEstadoHistorial=(m.subEstadoHistorial||[]).concat([{de:de,a:etapa,autor:autor,fecha:ahora,comentario:'Cambio múltiple desde la grilla'}]);
+    m.subEstadoHistorial=(m.subEstadoHistorial||[]).concat([{de:de,a:etapa,autor:autor,fecha:ahora,comentario:motLote}]);
+    if(motLote!=='Cambio múltiple desde la grilla') m.comentarios=(m.comentarios||[]).concat([{texto:(etapa==='SinRespuesta'?'🔕 ':'✅ ')+etqEtapa(etapa)+': '+motLote,autor:autor,ts:Date.now(),origen:'conexion'}]);
     m._ts=Date.now();
   });
   try{
@@ -17215,7 +17527,7 @@ async function nvCambiarEtapaLote(ids,etapa){
     return;
   }
   renderNuevos();
-  showToast('✅ '+fotos.length+' persona'+(fotos.length!==1?'s pasaron':' pasó')+' a '+etapa,'#16A34A');
+  showToast('✅ '+fotos.length+' persona'+(fotos.length!==1?'s pasaron':' pasó')+' a '+etqEtapa(etapa),'#16A34A');
 }
 
 // ── Mensaje de bienvenida ──
@@ -17278,10 +17590,12 @@ function nvHistorialNuevo(m,conComentarios){
   var ev=[];
   (m.subEstadoHistorial||[]).forEach(function(h){
     if(!h) return; var t=Date.parse(h.fecha)||0;
-    ev.push({t:t,tipo:'etapa',txt:'Etapa: '+(h.de||'—')+' → <strong>'+nvEsc(h.a)+'</strong>',autor:h.autor,det:h.comentario});
+    ev.push({t:t,tipo:'etapa',txt:'Etapa: '+nvEsc(h.de?etqEtapa(h.de):'—')+' → <strong>'+nvEsc(etqEtapa(h.a))+'</strong>',autor:h.autor,det:h.comentario});
   });
   (m.cambios||[]).forEach(function(c){
     if(!c||c.auto&&c.tipo==='categoria') return;
+    if(c.tipo==='grupo'){ ev.push({t:Number(c.ts)||0,tipo:'grupo',txt:'👥 '+nvEsc(grupoMovTexto(c)),autor:c.autor,det:c.motivo}); return; }
+    if(c.tipo==='fecha'){ ev.push({t:Number(c.ts)||0,tipo:'fecha',txt:'📅 '+nvEsc(hitoTexto(c)),autor:c.autor,det:c.motivo}); return; }
     var nom={condicion:'Condición',estado:'Estado',categoria:'Categoría'}[c.tipo]||c.tipo;
     var f=function(v){ return c.tipo==='condicion'?etqCond(v):v; };
     ev.push({t:Number(c.ts)||0,tipo:'cambio',txt:nom+': '+nvEsc(f(c.de)||'—')+' → <strong>'+nvEsc(f(c.a)||'—')+'</strong>',autor:c.autor,det:c.motivo});
@@ -17307,11 +17621,14 @@ function nvFichaRender(){
       '<div style="font-size:12px;color:#6B7280">'+[e!==null?e+' años':'',m.genero==='H'?'Hombre':m.genero==='M'?'Mujer':'',hist?'📁 '+etqCond('Historico'):''].filter(Boolean).join(' · ')+'</div></div>'+
       '<button onclick="nvFichaCerrar()" style="background:none;border:none;font-size:22px;color:#9CA3AF;cursor:pointer;line-height:1" title="Cerrar">✕</button></div>';
   if(esNuevo){
-    h+='<div class="nv-pasos">'+NV_ETAPAS.map(function(x,i){ return '<div class="nv-paso'+(i<idxEt?' hecho':i===idxEt?' act':'')+'">'+(i<idxEt?'✓ ':'')+x+'</div>'; }).join('')+'</div>'+
-      '<div style="font-size:12px;color:#6B7280">'+nvAsistencias(m)+' de '+nvAsistParticipando()+' asistencias en GdV / NG'+(et==='Participando'?'':' · pasa sola a Participando')+(nvEsAtrasado(m)?' · <span style="color:#DC2626;font-weight:700" title="'+nvEsc(nvAtraso(m).motivo)+'">⏰ Atrasado · '+nvAtraso(m).dias+' días</span>':'')+'</div>'+
+    // Pasos: Sin respuesta solo aparece cuando la persona está ahí
+    var pasos=NV_ETAPAS.filter(function(x){ return x!=='SinRespuesta'||et==='SinRespuesta'; }), idxP=pasos.indexOf(et);
+    h+='<div class="nv-pasos">'+pasos.map(function(x,i){ return '<div class="nv-paso'+(i<idxP?' hecho':i===idxP?' act':'')+'"'+(x==='SinRespuesta'?' style="background:#F3F4F6;color:#4B5563;border:1px dashed #9CA3AF"':'')+'>'+(i<idxP?'✓ ':'')+(x==='SinRespuesta'?'🔕 ':'')+nvEsc(etqEtapa(x))+'</div>'; }).join('')+'</div>'+
+      (nvSinRespBoton(m,'margin:2px 0 6px')||'')+
+      '<div style="font-size:12px;color:#6B7280">'+nvAsistencias(m)+' de '+nvAsistParticipando()+' asistencias en GdV / NG'+(et==='Participando'?'':' · pasa sola a '+nvEsc(etqEtapa('Participando')))+(nvEsAtrasado(m)?' · <span style="color:#DC2626;font-weight:700" title="'+nvEsc(nvAtraso(m).motivo)+'">⏰ Atrasado · '+nvAtraso(m).dias+' días</span>':'')+'</div>'+
       ((m.bienvenidaFecha||m.contactadoFecha)?'<div style="font-size:12px;color:#374151;margin-top:3px">'+[
-        m.bienvenidaFecha?'📨 Bienvenida: '+nvEsc(m.bienvenidaPor||'—')+' · '+nvFmtFechaMs(Date.parse(m.bienvenidaFecha)):'',
-        m.contactadoFecha?'📞 Contactado: '+nvEsc(m.contactadoPor||'—')+' · '+nvFmtFechaMs(Date.parse(m.contactadoFecha)):''].filter(Boolean).join(' &nbsp;·&nbsp; ')+'</div>':'');
+        m.bienvenidaFecha?'📨 '+nvEsc(etqEtapa('Bienvenida'))+': '+nvEsc(m.bienvenidaPor||'—')+' · '+nvFmtFechaMs(Date.parse(m.bienvenidaFecha)):'',
+        m.contactadoFecha?'📞 '+nvEsc(etqEtapa('Contactado'))+': '+nvEsc(m.contactadoPor||'—')+' · '+nvFmtFechaMs(Date.parse(m.contactadoFecha)):''].filter(Boolean).join(' &nbsp;·&nbsp; ')+'</div>':'');
   }
   // Acciones
   var acc=[];
@@ -17331,7 +17648,7 @@ function nvFichaRender(){
   // Datos
   function dato(k,v){ return '<div class="nv-fdato"><span>'+k+'</span><span>'+(v?nvEsc(v):'<span style="color:#9CA3AF">—</span>')+'</span></div>'; }
   h+='<div class="nv-fsec"><h4>📋 Datos</h4>'+
-    (priv?dato('Teléfono',m.tel)+dato('Barrio / Ciudad',m.dir)+dato('F. nacimiento',m.fnac):'')+
+    (priv?dato('Teléfono',m.tel)+dato('Barrio / Ciudad',m.dir)+dato('F. nacimiento',m.fnac)+dato('F. conversión',m.fechaConversion)+dato('F. bautismo',m.fechaBautismo):'')+
     dato('Grupo / Comunidad',g.map(function(x){return x.name;}).join(', ')||'Sin grupo')+
     dato('Ingreso',(m.fechaRegistro||'')+(nvFechaRegDate(m)?' ('+nvHaceDias(nvFechaRegDate(m).getTime())+')':''))+
     dato('Origen',m.origen)+dato('Cómo nos conoció',m.comoNosConocio)+dato('Cargado por',m.cargadoPor)+
@@ -17457,10 +17774,14 @@ function nvOpenPromote(id){
     if(subSelect){
       subSelect.value=m.subEstado||'Ingresado';
       // A Participando no se pasa a mano: es automático por asistencias
-      Array.prototype.forEach.call(subSelect.options,function(o){ if(o.value==='Participando') o.disabled=(m.subEstado||'Ingresado')!=='Participando'; });
+      Array.prototype.forEach.call(subSelect.options,function(o){
+        if(o.value==='Participando') o.disabled=(m.subEstado||'Ingresado')!=='Participando';
+        // Sin respuesta: solo desde Bienvenida o Contactado (se sale con Respondió o cambiando la etapa)
+        if(o.value==='SinRespuesta') o.disabled=['Bienvenida','Contactado','SinRespuesta'].indexOf(m.subEstado||'Ingresado')<0;
+      });
     }
     var asistTxt=nvAsistencias(m)+' de '+nvAsistParticipando()+' asistencias (pasa sola a Participando)';
-    if(subInfo) subInfo.textContent=(m.bienvenidaPor?`Bienvenida: ${m.bienvenidaPor} · `:'')+(m.contactadoPor?`Contactado por ${m.contactadoPor} · `:'')+asistTxt;
+    if(subInfo) subInfo.textContent=(m.bienvenidaPor?`${etqEtapa('Bienvenida')}: ${m.bienvenidaPor} · `:'')+(m.contactadoPor?`${etqEtapa('Contactado')} por ${m.contactadoPor} · `:'')+asistTxt+' · Pasar a '+etqEtapa('SinRespuesta')+' o salir de ahí pide comentario';
   }
   etqAplicarSelects();
   const selCond=document.getElementById('nv-promote-select');
@@ -17480,10 +17801,27 @@ function nvOpenPromote(id){
 
 // Único botón "Confirmar" al pie del modal: aplica lo que haya cambiado
 // (condición, sub-estado, o solo el comentario) en una sola acción.
-function nvConfirmarGestion(){
+async function nvConfirmarGestion(){
   if(!nvSelectedId) return;
   const m=S.members.find(x=>x.id===nvSelectedId);
   if(!m) return;
+  // Historial de Grupos: si sale de un grupo (cambio o Sin Asignar) el motivo es obligatorio.
+  // Se pregunta ANTES de tocar nada; si en Gestionar ya escribió un comentario válido, ese es el motivo.
+  var grupoSelVal0=document.getElementById('nv-promote-grupo')?.value||'';
+  var nuevoGrupoId0=nvGetGrupoIdFromVal(grupoSelVal0).grupoId;
+  var grupoMotivo='';
+  if(nuevoGrupoId0!==(m.grupoId||null)){
+    var gA={p:m.grupoId,x:m.grupoIds||[]}, gD={p:nuevoGrupoId0,x:m.grupoIds||[]};
+    var txtG=(document.getElementById('nv-comentario-txt')?.value||'').trim();
+    if(grupoMovRequiereMotivo(gA,gD)){
+      if(txtG.length>=COMENT_MIN) grupoMotivo=txtG;
+      else {
+        var mot=await saPedirMotivo('Motivo del cambio de grupo de '+fullName(m),'Queda en el historial de la persona. Mínimo '+COMENT_MIN+' caracteres.');
+        if(mot===null) return;
+        grupoMotivo=mot.trim();
+      }
+    } else if(txtG.length>=COMENT_MIN) grupoMotivo=txtG;
+  }
   // Aplicar el borrador de Seguimiento (si se seleccionó algo) junto con lo demás que se confirme
   if(nvDraftSeguimientoSet){
     m.seguimientoId=nvDraftSeguimientoId;
@@ -17494,6 +17832,8 @@ function nvConfirmarGestion(){
   var grupoSelVal=document.getElementById('nv-promote-grupo')?.value||'';
   var nuevoGrupoId=nvGetGrupoIdFromVal(grupoSelVal).grupoId;
   if(nuevoGrupoId!==(m.grupoId||null)){
+    nvGestionFotoGrupo={m:m,teniaG:Object.prototype.hasOwnProperty.call(m,'grupoId'),grupoId:m.grupoId,teniaC:Object.prototype.hasOwnProperty.call(m,'cambios'),cambios:m.cambios};
+    grupoRegCambios(m,{p:m.grupoId,x:m.grupoIds||[]},{p:nuevoGrupoId,x:m.grupoIds||[]},grupoMotivo);
     m.grupoId=nuevoGrupoId;
     nvHuboCambioGrupo=true;
     // Asignar un Grupo ya no cambia la etapa: Participando depende de las asistencias (nvAplicarEtapaRegla)
@@ -17516,7 +17856,16 @@ function nvConfirmarGestion(){
   return nvGuardarComentario();
 }
 
+// Cambio de grupo de Gestionar pendiente de guardar: se revierte si falla la nube o si se cierra sin guardar
+var nvGestionFotoGrupo=null;
+function nvGestionRevertirGrupo(){
+  var f=nvGestionFotoGrupo; nvGestionFotoGrupo=null; if(!f) return;
+  if(f.teniaG) f.m.grupoId=f.grupoId; else delete f.m.grupoId;
+  if(f.teniaC) f.m.cambios=f.cambios; else delete f.m.cambios;
+}
+function nvGestionGrupoGuardado(){ nvGestionFotoGrupo=null; }
 function nvClosePromote(){
+  nvGestionRevertirGrupo(); // solo actúa si quedó un cambio de grupo sin guardar
   document.getElementById('nv-promote-overlay').style.display='none';
   nvSelectedId=null;
   nvHuboCambioGrupo=false;
@@ -17623,13 +17972,15 @@ async function nvGuardarComentario(){
   }catch(e){
     if(comentarioAgregado) m.comentarios=m.comentarios.filter(function(c){return c!==comentarioAgregado;});
     Object.assign(m,snapshot);
+    nvGestionRevertirGrupo();
     await saveK(SK.members,S.members);
     alert('No se pudo guardar en la nube. Verificá tu conexión e intentá de nuevo.');
     return;
   }
+  nvGestionGrupoGuardado();
   nvClosePromote();
   renderNuevos();
-  showToast(txt?'💬 Comentario guardado':'✅ Seguimiento asignado','#16A34A');
+  showToast(txt?'💬 Comentario guardado':(huboSeguimiento?'✅ Seguimiento asignado':'✅ Grupo actualizado'),'#16A34A');
 }
 
 async function nvCambiarSubEstadoManual(nuevoSubEstado){
@@ -17638,14 +17989,15 @@ async function nvCambiarSubEstadoManual(nuevoSubEstado){
   const txtComentario=(document.getElementById('nv-comentario-txt')?.value||'').trim();
   if(txtComentario&&txtComentario.length<COMENT_MIN){ alert(comentMsg()); return; }
   const anterior=m.subEstado||'Ingresado';
-  if(nuevoSubEstado==='Participando'&&anterior!=='Participando'){ alert('A Participando se pasa sola al sumar '+nvAsistParticipando()+' asistencias en Grupos de Vida o Comunidades NG.'); return; }
+  if(nuevoSubEstado==='Participando'&&anterior!=='Participando'){ alert('A '+etqEtapa('Participando')+' se pasa sola al sumar '+nvAsistParticipando()+' asistencias en Grupos de Vida o Comunidades NG.'); return; }
+  if(nuevoSubEstado==='SinRespuesta'&&anterior!=='Bienvenida'&&anterior!=='Contactado'){ alert('A '+etqEtapa('SinRespuesta')+' se pasa desde '+etqEtapa('Bienvenida')+' o '+etqEtapa('Contactado')+'.'); return; }
+  if((nuevoSubEstado==='SinRespuesta'||anterior==='SinRespuesta')&&txtComentario.length<COMENT_MIN){ alert('Para pasar a '+etqEtapa('SinRespuesta')+' o salir de ahí, escribí un comentario de al menos '+COMENT_MIN+' caracteres (qué se intentó o cómo respondió).'); return; }
   var snapshot={grupoId:m.grupoId,seguimientoId:m.seguimientoId,seguimientoNombre:m.seguimientoNombre,subEstado:m.subEstado,bienvenidaPor:m.bienvenidaPor,bienvenidaFecha:m.bienvenidaFecha,contactadoPor:m.contactadoPor,contactadoFecha:m.contactadoFecha,subEstadoHistorial:(m.subEstadoHistorial||[]).slice(),comentarios:(m.comentarios||[]).slice(),_ts:m._ts};
   m.subEstado=nuevoSubEstado;
   nvMarcarEtapaManual(m,anterior,nuevoSubEstado,currentUser?.name||'Sistema',new Date().toISOString(),!nvDraftSeguimientoSet); // si se eligió responsable a mano en la misma acción, gana el elegido
-  if(!m.subEstadoHistorial) m.subEstadoHistorial=[];
-  m.subEstadoHistorial.push({de:anterior,a:nuevoSubEstado,autor:currentUser?.name||'Sistema',fecha:new Date().toISOString(),comentario:txtComentario||''});
-  if(!m.comentarios) m.comentarios=[];
-  m.comentarios.push({texto:`Sub-estado cambiado de "${anterior}" a "${nuevoSubEstado}".`+(txtComentario?` ${txtComentario}`:''),autor:currentUser?.name||'Sistema',ts:Date.now()});
+  var histPrevG=m.subEstadoHistorial, teniaHistG=Object.prototype.hasOwnProperty.call(m,'subEstadoHistorial'), comPrevG=m.comentarios, teniaComG=Object.prototype.hasOwnProperty.call(m,'comentarios');
+  m.subEstadoHistorial=(m.subEstadoHistorial||[]).concat([{de:anterior,a:nuevoSubEstado,autor:currentUser?.name||'Sistema',fecha:new Date().toISOString(),comentario:txtComentario||''}]);
+  m.comentarios=(m.comentarios||[]).concat([{texto:`Sub-estado cambiado de "${etqEtapa(anterior)}" a "${etqEtapa(nuevoSubEstado)}".`+(txtComentario?` ${txtComentario}`:''),autor:currentUser?.name||'Sistema',ts:Date.now()}]);
   m._ts=Date.now();
   document.getElementById('nv-comentario-txt').value='';
   await saveK(SK.members,S.members);
@@ -17654,14 +18006,18 @@ async function nvCambiarSubEstadoManual(nuevoSubEstado){
   }catch(e){
     Object.assign(m,snapshot);
     ['bienvenidaPor','bienvenidaFecha','contactadoPor','contactadoFecha'].forEach(function(k){ if(m[k]===undefined) delete m[k]; });
+    if(teniaHistG) m.subEstadoHistorial=histPrevG; else delete m.subEstadoHistorial;
+    if(teniaComG) m.comentarios=comPrevG; else delete m.comentarios;
     m._ts=snapshot._ts;
+    nvGestionRevertirGrupo();
     await saveK(SK.members,S.members);
     alert('No se pudo guardar en la nube. Verificá tu conexión e intentá de nuevo.');
     return;
   }
+  nvGestionGrupoGuardado();
   nvClosePromote();
   renderNuevos();
-  showToast('✅ Sub-estado actualizado a '+nuevoSubEstado,'#16A34A');
+  showToast('✅ Etapa actualizada a '+etqEtapa(nuevoSubEstado),'#16A34A');
 }
 
 function nvOpenContactar(id){
@@ -17735,18 +18091,74 @@ function nvReglaComentario(m,txt){
 function nvBandaComentario(m){
   if(!m||!nvEsNuevoActivo(m)) return null;
   var et=m.subEstado||'Ingresado', resp=nvRespNombre(m);
-  if(et==='Ingresado') return canContactarNuevos()?{bg:'#FEF3C7',fg:'#92400E',txt:'📨 Registrá la bienvenida — con el primer comentario pasa a Bienvenida'+(nvRespAutoConfig().activo?' y se asigna el Responsable automático':'')}:null;
+  if(et==='Ingresado') return canContactarNuevos()?{bg:'#FEF3C7',fg:'#92400E',txt:'📨 Registrá la bienvenida — con el primer comentario pasa a '+etqEtapa('Bienvenida')+(nvRespAutoConfig().activo?' y se asigna el Responsable automático':'')}:null;
   if(et==='Bienvenida'){
     var f=m.bienvenidaFecha?nvFmtFechaMs(Date.parse(m.bienvenidaFecha)):'';
-    if(nvEsResponsableYo(m)) return {bg:'#EDE9FE',fg:'#5B21B6',txt:'📞 Sos el Responsable — con tu comentario pasa a Contactado'};
-    return {bg:'#EDE9FE',fg:'#5B21B6',txt:'📨 Bienvenida'+(f?' del '+f:'')+(m.bienvenidaPor?' ('+m.bienvenidaPor+')':'')+' · pasa a Contactado cuando comente '+(resp?'su Responsable, '+resp:'su Responsable (todavía sin asignar)')};
+    if(nvEsResponsableYo(m)) return {bg:'#FCE7F3',fg:'#9D174D',txt:'📞 Sos el Responsable — con tu comentario pasa a Contactado'};
+    return {bg:'#FCE7F3',fg:'#9D174D',txt:'📨 '+etqEtapa('Bienvenida')+(f?' del '+f:'')+(m.bienvenidaPor?' ('+m.bienvenidaPor+')':'')+' · pasa a Contactado cuando comente '+(resp?'su Responsable, '+resp:'su Responsable (todavía sin asignar)')};
   }
   if(et==='Contactado') return {bg:'#DBEAFE',fg:'#1E40AF',txt:'📞 En seguimiento de '+(resp?'su Responsable, '+resp:'su Responsable')};
+  if(et==='SinRespuesta') return {bg:'#F3F4F6',fg:'#4B5563',txt:'🔕 '+etqEtapa('SinRespuesta')+' — los comentarios no cambian la etapa; cuando conteste, tocá ✅ Respondió'};
   return null;
 }
+// ── Etapa Sin respuesta (zzzzz2) ──
+// Manual, con comentario obligatorio (COMENT_MIN), un clic para marcar o para "Respondió".
+// Desde Contactado: su Responsable o quien tiene Gestionar (Pastores, Coord. Conexión). Desde Bienvenida: solo Gestionar.
+// Respondió: vuelve a la etapa de la que vino (Bienvenida o Contactado). Los comentarios no la cambian;
+// Participando sigue siendo automático por asistencias.
+function nvPuedeSinRespuesta(m){
+  if(!nvEsNuevoActivo(m)) return false;
+  var et=m.subEstado||'Ingresado';
+  if(et==='Bienvenida') return canGestionarNuevos();
+  if(et==='Contactado') return canGestionarNuevos()||nvEsResponsableYo(m);
+  return false;
+}
+function nvPuedeRespondio(m){ return nvEsNuevoActivo(m)&&m.subEstado==='SinRespuesta'&&(canGestionarNuevos()||nvEsResponsableYo(m)); }
+function nvEtapaAntesDeSinResp(m){
+  var h=m.subEstadoHistorial||[];
+  for(var i=h.length-1;i>=0;i--){ if(h[i]&&h[i].a==='SinRespuesta'&&(h[i].de==='Bienvenida'||h[i].de==='Contactado')) return h[i].de; }
+  return 'Contactado';
+}
+function nvSinRespBoton(m,css){
+  if(nvPuedeSinRespuesta(m)) return '<button class="btn btn-sm" style="'+(css||'')+';background:#F9FAFB;border:1px dashed #9CA3AF;color:#4B5563;font-weight:600" onclick="event.stopPropagation();nvSinRespCambiar('+m.id+',\'marcar\')">🔕 '+nvEsc(etqEtapa('SinRespuesta'))+'</button>';
+  if(nvPuedeRespondio(m)) return '<button class="btn btn-sm" style="'+(css||'')+';background:#DCFCE7;border-color:#86EFAC;color:#166534;font-weight:600" onclick="event.stopPropagation();nvSinRespCambiar('+m.id+',\'respondio\')">✅ Respondió</button>';
+  return '';
+}
+async function nvSinRespCambiar(id,accion){
+  var m=S.members.find(function(x){return Number(x.id)===Number(id);});
+  if(!m) return;
+  var marcar=accion==='marcar';
+  if(marcar?!nvPuedeSinRespuesta(m):!nvPuedeRespondio(m)){ alert('No tenés permiso para este cambio de etapa.'); return; }
+  var de=m.subEstado||'Ingresado', a=marcar?'SinRespuesta':nvEtapaAntesDeSinResp(m);
+  var txt=await saPedirMotivo(marcar?'🔕 '+etqEtapa('SinRespuesta')+' — '+fullName(m):'✅ Respondió — '+fullName(m),
+    marcar?'Contá qué se intentó (mensajes, llamadas, fechas). Mínimo '+COMENT_MIN+' caracteres.':'Contá cómo respondió. Vuelve a '+etqEtapa(a)+'. Mínimo '+COMENT_MIN+' caracteres.');
+  if(txt===null) return;
+  txt=String(txt).trim();
+  if(txt.length<COMENT_MIN){ alert(comentMsg()); return; }
+  var foto=Object.assign({},m), ahora=new Date().toISOString(), autor=(currentUser&&currentUser.name)||'Sistema';
+  m.subEstado=a;
+  m.subEstadoHistorial=(m.subEstadoHistorial||[]).concat([{de:de,a:a,autor:autor,fecha:ahora,comentario:txt}]);
+  m.comentarios=(m.comentarios||[]).concat([{texto:(marcar?'🔕 '+etqEtapa('SinRespuesta')+': ':'✅ Respondió: ')+txt,autor:autor,ts:Date.now(),origen:'conexion'}]);
+  m._ts=Date.now();
+  try{
+    await saveK(SK.members,S.members);
+    if(typeof window.fbUpload==='function') await window.fbUpload(true);
+  }catch(e){
+    nvRestaurarExacto(m,foto);
+    try{ await saveK(SK.members,S.members); }catch(e2){}
+    alert('No se pudo guardar en la nube. Verificá tu conexión e intentá de nuevo.');
+    return;
+  }
+  try{ renderNuevos(); }catch(e){}
+  try{ if(typeof nvFichaId!=='undefined'&&Number(nvFichaId)===Number(m.id)) nvFichaRender(); }catch(e){}
+  try{ var bd=document.getElementById('nv-contactar-banda'); if(bd) bd.innerHTML=nvBandaHTML(m); }catch(e){}
+  showToast(marcar?'🔕 '+fullName(m)+' — '+etqEtapa('SinRespuesta'):'✅ '+fullName(m)+' respondió — vuelve a '+etqEtapa(a),marcar?'#4B5563':'#16A34A');
+}
 function nvBandaHTML(m){
-  var b=nvBandaComentario(m); if(!b) return '';
-  return '<div style="background:'+b.bg+';color:'+b.fg+';border-radius:8px;padding:7px 10px;font-size:12.5px;margin-bottom:8px">'+nvEsc(b.txt)+'</div>';
+  var b=nvBandaComentario(m), bot=nvSinRespBoton(m,'');
+  if(!b&&!bot) return '';
+  if(!b) b={bg:'#F9FAFB',fg:'#374151',txt:''};
+  return '<div style="background:'+b.bg+';color:'+b.fg+';border-radius:8px;padding:7px 10px;font-size:12.5px;margin-bottom:8px;display:flex;align-items:center;gap:8px;flex-wrap:wrap"><span style="flex:1;min-width:180px">'+nvEsc(b.txt)+'</span>'+bot+'</div>';
 }
 async function nvGuardarComentarioContactar(){
   if(!nvSelectedId) return;
@@ -17822,10 +18234,12 @@ async function nvPromover(condicion){
   }catch(e){
     Object.assign(m,snapshot);
     cambioRestaurarA(m,cambiosPrev);
+    nvGestionRevertirGrupo();
     await saveK(SK.members,S.members);
     alert('No se pudo guardar en la nube. Verificá tu conexión e intentá de nuevo.');
     return;
   }
+  nvGestionGrupoGuardado();
   nvClosePromote();
   renderNuevos();
   showToast(condicion==='Nuevo'
@@ -17869,10 +18283,12 @@ async function nvDarDeBaja(){
   }catch(e){
     Object.assign(m,snapshot);
     cambioRestaurarA(m,cambiosPrev);
+    nvGestionRevertirGrupo();
     await saveK(SK.members,S.members);
     alert('No se pudo guardar en la nube. Verificá tu conexión e intentá de nuevo.');
     return;
   }
+  nvGestionGrupoGuardado();
   nvClosePromote();
   renderNuevos();
   showToast(fullName(m)+' pasado/a a Histórico','#6B7280');
@@ -17918,6 +18334,9 @@ function nvAbrirEditar(id){
   document.getElementById('nv-edit-tel').value=m.tel||'';
   document.getElementById('nv-edit-genero').value=m.genero||'';
   document.getElementById('nv-edit-fnac').value=m.fnac?fmtAA(m.fnac):'';
+  var fcE=document.getElementById('nv-edit-fconversion'); if(fcE) fcE.value=m.fechaConversion||'';
+  var fbE=document.getElementById('nv-edit-fbautismo'); if(fbE) fbE.value=m.fechaBautismo||'';
+  hitosPrepararInputs(['nv-edit-fconversion','nv-edit-fbautismo']);
   document.getElementById('nv-edit-edad').value=m.edadDeclarada||'';
   document.getElementById('nv-edit-barrio').value=m.dir||'';
   var comoSel=document.getElementById('nv-edit-como');
@@ -17955,6 +18374,33 @@ async function nvGuardarEditar(){
   if(!canEditarNuevos()){ alert('No tenés permiso para editar contactos.'); return; }
   const m=S.members.find(x=>x.id===nvSelectedId);
   if(!m) return;
+  // Fechas de Conversión y Bautismo: se validan antes de tocar nada
+  // Solo con permiso; corregir una fecha ya cargada pide motivo
+  var hitosNuevos=null, hitosMotivo='';
+  if(canHitosPersona()&&document.getElementById('nv-edit-fconversion')){
+    hitosNuevos={fechaConversion:(document.getElementById('nv-edit-fconversion')?.value||'').trim(),fechaBautismo:(document.getElementById('nv-edit-fbautismo')?.value||'').trim()};
+    var eConv=fechaHitoError(hitosNuevos.fechaConversion,'Fecha de conversión'), eBaut=fechaHitoError(hitosNuevos.fechaBautismo,'Fecha de bautismo');
+    if(eConv){ markFieldError(document.getElementById('nv-edit-fconversion'),eConv); alert(eConv); return; }
+    if(eBaut){ markFieldError(document.getElementById('nv-edit-fbautismo'),eBaut); alert(eBaut); return; }
+    if(hitosRequiereMotivo(m,hitosNuevos)){
+      var motH=await saPedirMotivo('Motivo de la corrección de fecha de '+fullName(m),'La fecha de conversión / bautismo ya estaba cargada. Queda en el historial. Mínimo '+COMENT_MIN+' caracteres.');
+      if(motH===null) return;
+      hitosMotivo=motH.trim();
+    }
+  }
+  // Historial de Grupos: motivo obligatorio si sale de un grupo (se pide antes de tocar nada)
+  var grupoEdit=null, grupoMotivo='';
+  if(canGestionarNuevos()){
+    var gNuevo=nvGetGrupoIdFromVal(document.getElementById('nv-edit-grupo')?.value||'').grupoId;
+    if(gNuevo!==(m.grupoId||null)){
+      grupoEdit={antes:{p:m.grupoId,x:m.grupoIds||[]},despues:{p:gNuevo,x:m.grupoIds||[]}};
+      if(grupoMovRequiereMotivo(grupoEdit.antes,grupoEdit.despues)){
+        var mot=await saPedirMotivo('Motivo del cambio de grupo de '+fullName(m),'Queda en el historial de la persona. Mínimo '+COMENT_MIN+' caracteres.');
+        if(mot===null) return;
+        grupoMotivo=mot.trim();
+      }
+    }
+  }
   var snapshot=Object.assign({},m);
   m.nombre=document.getElementById('nv-edit-nombre').value.trim();
   m.apellido=document.getElementById('nv-edit-apellido').value.trim();
@@ -17969,8 +18415,10 @@ async function nvGuardarEditar(){
   m.comoNosConocio=document.getElementById('nv-edit-como').value;
   m.motivoContacto=document.getElementById('nv-edit-motivo').value.trim();
   m.dni=(document.getElementById('nv-edit-dni')?.value||'').trim();
+  if(hitosNuevos) hitosAplicar(m,hitosNuevos,hitosMotivo);
   if(canGestionarNuevos()){ // asignar Grupo es Gestionar; Editar solo toca datos personales
     var grupoVals=nvGetGrupoIdFromVal(document.getElementById('nv-edit-grupo')?.value||'');
+    if(grupoEdit) grupoRegCambios(m,grupoEdit.antes,{p:grupoVals.grupoId,x:m.grupoIds||[]},grupoMotivo);
     m.grupoId=grupoVals.grupoId;
   }
   if(isSuperAdmin()){
@@ -18030,10 +18478,12 @@ async function nvReactivar(){
   }catch(e){
     Object.assign(m,snapshot);
     cambioRestaurarA(m,cambiosPrev);
+    nvGestionRevertirGrupo();
     await saveK(SK.members,S.members);
     alert('No se pudo guardar en la nube. Verificá tu conexión e intentá de nuevo.');
     return;
   }
+  nvGestionGrupoGuardado();
   nvClosePromote();
   renderNuevos();
   showToast('♻️ '+fullName(m)+' re-activado como Nuevo','#16A34A');
@@ -18171,6 +18621,7 @@ function nvRenderDashboard(){
   const promovidoCondiciones=['Asistente Bautizado','Asistente NO Bautizado','Miembro'];
   const ingresadoSolo=cohort.filter(m=>m.condicion==='Nuevo'&&(m.subEstado||'Ingresado')==='Ingresado').length;
   const contactadoSolo=cohort.filter(m=>m.condicion==='Nuevo'&&m.subEstado==='Contactado').length;
+  const sinRespuesta=cohort.filter(m=>m.condicion==='Nuevo'&&m.subEstado==='SinRespuesta').length;
   const participando=cohort.filter(m=>m.condicion==='Nuevo'&&m.subEstado==='Participando').length;
   const promovidos=cohort.filter(m=>promovidoCondiciones.includes(m.condicion)).length;
   const historico=cohort.filter(m=>m.condicion==='Historico').length;
@@ -18183,7 +18634,7 @@ function nvRenderDashboard(){
       {label:'Ingresaron',val:total,icon:'🆕'},
       {label:'Bienvenida',val:bienvenidaTotal,icon:'📨'},
       {label:'Contactados',val:contactadosTotal,icon:'📞'},
-      {label:'Participando',val:participando,icon:'🌱'},
+      {label:etqEtapa('Participando'),val:participando,icon:'🌱'},
       {label:'Asistente/Miembro',val:promovidos,icon:'⭐'},
       {label:'Histórico',val:historico,icon:'📁'},
     ].map(s=>`<div class="stat"><span class="stat-val">${s.val}</span><span class="stat-lbl">${s.icon} ${s.label}</span></div>`).join('');
@@ -18231,9 +18682,10 @@ function nvRenderDashboard(){
       convWrap.innerHTML='<div class="empty">Sin datos en el período seleccionado</div>';
     } else {
       const rows=[
-        {label:'🆕 Aún Ingresado (sin contactar)',count:ingresadoSolo,color:'#D97706'},
-        {label:'📞 Contactado (sin grupo aún)',count:contactadoSolo,color:'#1D4ED8'},
-        {label:'🌱 Participando en un grupo',count:participando,color:'#16A34A'},
+        {label:'🆕 Aún en '+etqEtapa('Ingresado')+' (sin contactar)',count:ingresadoSolo,color:'#D97706'},
+        {label:'📞 '+etqEtapa('Contactado')+' (sin grupo aún)',count:contactadoSolo,color:'#1D4ED8'},
+        {label:'🔕 '+etqEtapa('SinRespuesta'),count:sinRespuesta,color:'#6B7280'},
+        {label:'🌱 '+etqEtapa('Participando')+' en un grupo',count:participando,color:'#16A34A'},
         {label:'⭐ Promovido a Asistente/Miembro',count:promovidos,color:'#7C3AED'},
         {label:'📁 Pasó a Histórico',count:historico,color:'#6B7280'},
       ];
@@ -19148,6 +19600,7 @@ async function nvCrearContactoDesdeInline(datos){
       ts:new Date().toISOString(),_ts:Date.now(),
       ...nvGetGrupoIdFromVal(document.getElementById('nv-mf-grupo')?.value||'')
     };
+    if(nuevo.grupoId) grupoRegCambios(nuevo,{p:null,x:[]},{p:nuevo.grupoId,x:[]},'Alta desde '+origenLabel,{auto:true,alta:true});
     S.members.push(nuevo);
     // Use saveK so _local_ts_ gets updated (protects against Firebase overwrite on next download)
     await saveK(SK.members, S.members);
@@ -19227,7 +19680,14 @@ async function nvConfirmarEsMismaPersona(existenteId){
   var grupoSelVal=document.getElementById('nv-mf-grupo')?.value||'';
   var nuevoGrupoId=nvGetGrupoIdFromVal(grupoSelVal).grupoId;
   if(nuevoGrupoId&&nuevoGrupoId!==(existente.grupoId||null)){
+    var gA={p:existente.grupoId,x:existente.grupoIds||[]}, gD={p:nuevoGrupoId,x:existente.grupoIds||[]}, gMot='Vinculado/a desde el alta en Conexión', gAuto=true;
+    if(grupoMovRequiereMotivo(gA,gD)){
+      var mot=await saPedirMotivo('Motivo del cambio de grupo de '+fullName(existente),'Ya estaba en otro grupo. Queda en el historial. Mínimo '+COMENT_MIN+' caracteres.');
+      if(mot===null) return;
+      gMot=mot.trim(); gAuto=false;
+    }
     var snapshot=Object.assign({},existente);
+    grupoRegCambios(existente,gA,gD,gMot,{auto:gAuto});
     existente.grupoId=nuevoGrupoId;
     existente._ts=Date.now();
     await saveK(SK.members,S.members);
@@ -23250,12 +23710,14 @@ function exportNuevosExcel(lista){
       celular:m.tel||'',
       barrio:m.dir||'',
       comoNosConocio:m.comoNosConocio||'',
-      subEstado:nvFiltro!=='historico'?(m.subEstado||'Ingresado'):'-',
+      subEstado:nvFiltro!=='historico'?etqEtapa(m.subEstado||'Ingresado'):'-',
       bienvenidaPor:m.bienvenidaPor||'',
       contactadoPor:m.contactadoPor||'',
       seguimiento:m.seguimientoNombre||'Pendiente',
       origen:m.origen||'',
       fechaRegistro:m.fechaRegistro||'',
+      fechaConversion:m.fechaConversion||'',
+      fechaBautismo:m.fechaBautismo||'',
       motivo:m.motivoContacto||''
     };
   });
@@ -23275,6 +23737,8 @@ function exportNuevosExcel(lista){
     {key:'seguimiento', label:'Seguimiento',       width:24},
     {key:'origen',      label:'Origen',            width:16},
     {key:'fechaRegistro',label:'Fecha registro',   width:16},
+    {key:'fechaConversion',label:'Fecha conversión',width:16},
+    {key:'fechaBautismo',label:'Fecha bautismo',   width:16},
     {key:'motivo',      label:'Motivo contacto',   width:30},
   ];
   const fecha=todayAA().replace(/\//g,'-');
@@ -23329,6 +23793,8 @@ function exportMiembrosExcel(){
       direccion:m.dir||'',
       fnac:m.fnac||'',
       edad:m.fnac?saCalcEdad(m.fnac):'',
+      fechaConversion:m.fechaConversion||'',
+      fechaBautismo:m.fechaBautismo||'',
       roles:roles,
       fechaBaja:m.fechaBaja||''
     };
@@ -23346,6 +23812,8 @@ function exportMiembrosExcel(){
     {key:'direccion', label:'Barrio / Ciudad', width:24},
     {key:'fnac',      label:'Fecha Nac.',   width:14},
     {key:'edad',      label:'Edad',         width:8},
+    {key:'fechaConversion',label:'Fecha Conversión',width:16},
+    {key:'fechaBautismo',label:'Fecha Bautismo',width:16},
     {key:'roles',     label:'Funciones',        width:30},
     {key:'fechaBaja', label:'Fecha Baja',   width:14},
   ];

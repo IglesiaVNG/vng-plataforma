@@ -542,7 +542,8 @@ window.fbUpload = async function(force) {
     localStorage.setItem('_vng_last_upload', String(uploadTs));
     const promises = Object.entries(KEY_GROUPS).map(async ([docName, keys]) => {
       const docRef = doc(db, VNG_COL, docName);
-      const needsMerge = keys.includes('gdv_u5') || keys.some(function(k){ return MERGE_KEYS.includes(k) || TOMB_KEYS.includes(k); });
+      const META=(window.META_KEYS||[]);
+      const needsMerge = keys.includes('gdv_u5') || keys.some(function(k){ return MERGE_KEYS.includes(k) || TOMB_KEYS.includes(k) || META.includes(k); });
       if(needsMerge){
         await runTransaction(db, async (transaction) => {
           const snap = await transaction.get(docRef);
@@ -559,14 +560,24 @@ window.fbUpload = async function(force) {
             }
             if(k==='gdv_celeb_marcas') celebPurgarMarcasLS();
           });
-          if(keys.includes('gdv_u5') && cloudData['gdv_u5']!==undefined){
-            localStorage.setItem('gdv_u5', mergeUsersCif(localStorage.getItem('gdv_u5'), cloudData['gdv_u5']));
-          }
+          // Claves selladas (blindaje zzzzz4): se fusiona sub-registro por sub-registro SOLO lo que se
+          // sube a la nube. El dispositivo y la memoria no se tocan acá (los actualiza la descarga), así
+          // el próximo guardado no confunde "no lo tenía cargado" con "lo borré".
+          const subir={};
+          keys.forEach(function(k){
+            if(!META.includes(k)) return;
+            const lv=localStorage.getItem(k), lm=localStorage.getItem('_meta_'+k);
+            if(cloudData[k]===undefined){ if(lv) subir[k]=lv; subir['_meta_'+k]=lm||'{"c":{},"b":{}}'; return; }
+            const r=window.metaFusionar(k, lv, lm, cloudData[k], cloudData['_meta_'+k]);
+            subir[k]= k==='gdv_u5' ? mergeUsersCif(r.val, cloudData['gdv_u5']) : r.val;
+            subir['_meta_'+k]=r.meta;
+          });
           const data = { _ts: uploadTs };
           keys.forEach(function(k){ localStorage.setItem('_local_ts_'+k, String(uploadTs)); });
           keys.forEach(k => {
-            const v = localStorage.getItem(k);
+            const v = (k in subir) ? subir[k] : localStorage.getItem(k);
             if(v) data[k] = v;
+            if(('_meta_'+k) in subir) data['_meta_'+k] = subir['_meta_'+k];
           });
           transaction.set(docRef, data, {merge:true});
         });
@@ -784,6 +795,14 @@ window.fbDownload = async function() {
                 // Siempre mergear por id+ts, independientemente del timestamp del documento
                 localStorage.setItem(k, mergeByTs(localStorage.getItem(k), data[k], TOMB_MAP[k], k==='gdv_roles5'?{descartarLocalesSinTs:true}:undefined));
                 if(k==='gdv_celeb_marcas') celebPurgarMarcasLS();
+              } else if((window.META_KEYS||[]).includes(k)){
+                // Blindaje (zzzzz4): fusión sub-registro por sub-registro, sin importar qué documento es más nuevo
+                const lv=localStorage.getItem(k);
+                const r=window.metaFusionar(k, lv, localStorage.getItem('_meta_'+k), data[k], data['_meta_'+k]);
+                let v=r.val;
+                if(k==='gdv_u5'){ v=mergeUsersCif(v, data[k]); if(lv) v=mergeUsersCif(v, lv); }
+                localStorage.setItem(k, v);
+                localStorage.setItem('_meta_'+k, r.meta);
               } else if(k==='gdv_u5'){
                 localStorage.setItem(k, fbTs>=localTs ? mergeUsersCif(data[k], localStorage.getItem(k)) : mergeUsersCif(localStorage.getItem(k), data[k]));
               } else if(fbTs>=localTs){
@@ -845,8 +864,23 @@ window.fbPatchUsuario = async function(userId, fields) {
     Object.keys(fields).forEach(function(k){ if(fields[k] === null) delete u[k]; else u[k] = fields[k]; });
     const ts = Date.now();
     const json = JSON.stringify(arr);
-    transaction.set(docRef, { _ts: ts, gdv_u5: json }, { merge: true });
-    localStorage.setItem('gdv_u5', json);
+    // Blindaje (zzzzz4): sello de este usuario en la ficha de la nube
+    const cm = (function(){ try{ const m=JSON.parse(cloud['_meta_gdv_u5']||'{}')||{}; return {c:m.c||{},b:m.b||{}}; }catch(e){ return {c:{},b:{}}; } })();
+    cm.c['i:'+u.id] = ts;
+    transaction.set(docRef, { _ts: ts, gdv_u5: json, _meta_gdv_u5: JSON.stringify(cm) }, { merge: true });
+    // En el dispositivo: solo ese usuario (antes se reemplazaba la lista entera)
+    try{
+      const loc = JSON.parse(localStorage.getItem('gdv_u5') || '[]');
+      const lu = loc.find(function(x){ return Number(x.id) === Number(userId); });
+      if(lu){ Object.keys(fields).forEach(function(k){ if(fields[k] === null) delete lu[k]; else lu[k] = fields[k]; }); }
+      else loc.push(JSON.parse(JSON.stringify(u)));
+      localStorage.setItem('gdv_u5', JSON.stringify(loc));
+      const lm = (function(){ try{ const m=JSON.parse(localStorage.getItem('_meta_gdv_u5')||'{}')||{}; return {c:m.c||{},b:m.b||{}}; }catch(e){ return {c:{},b:{}}; } })();
+      lm.c['i:'+u.id] = ts;
+      localStorage.setItem('_meta_gdv_u5', JSON.stringify(lm));
+      const su = ((typeof S!=='undefined' && S && S.users) || []).find(function(x){ return Number(x.id) === Number(userId); });
+      if(su){ Object.keys(fields).forEach(function(k){ if(fields[k] === null) delete su[k]; else su[k] = fields[k]; }); }
+    }catch(e){ console.warn('fbPatchUsuario local', e); }
     localStorage.setItem('_local_ts_gdv_u5', String(ts));
   });
 };
@@ -869,7 +903,7 @@ console.log('Firebase: initialized OK');
 // IMPORTANTE: cambiar este valor cada vez que se publique una versión nueva del archivo
 // (alcanza con la fecha; si se publica más de una vez el mismo día, agregar una letra/número).
 // Sin este cambio, la app no se da cuenta de que hay una versión más nueva dando vueltas.
-const APP_VERSION = '2026-08-24-zzzzz3';
+const APP_VERSION = '2026-08-24-zzzzz4';
 window._vngUpdating = false;
 async function fbCheckVersion(){
   try{
@@ -981,7 +1015,7 @@ const MESES=['Enero','Febrero','Marzo','Abril','Mayo','Junio','Julio','Agosto','
 const DIAS_SEMANA=['Domingo','Lunes','Martes','Miércoles','Jueves','Viernes','Sábado'];
 const HOY=new Date(), ANO=HOY.getFullYear();
 function gs(k,def){try{return JSON.parse(localStorage.getItem(k)||def);}catch(e){return JSON.parse(def);}}
-function ss(k,v){try{localStorage.setItem(k,JSON.stringify(v));}catch(e){}}
+function ss(k,v){try{var str=JSON.stringify(v); try{ if(typeof metaSellar==='function') metaSellar(k, localStorage.getItem(k), str); }catch(e2){} localStorage.setItem(k,str);}catch(e){}}
 
 // ── Permission Matrix ────────────────────────────────────
 const MODULES_PERM=[
@@ -1423,7 +1457,7 @@ const DEFAULT_DISC_PASOS=[
 function load(key,def){try{const v=localStorage.getItem(key);return v?JSON.parse(v):def;}catch(e){return def;}}
 // Save to localStorage + Firebase. Throws if Firebase fails.
 async function saveAndSync(key, val){
-  try{ localStorage.setItem(key, JSON.stringify(val)); }catch(e){}
+  try{ const str=JSON.stringify(val); metaSellar(key, localStorage.getItem(key), str); localStorage.setItem(key, str); }catch(e){}
   if(typeof window.fbUpload!=='function'){
     throw new Error('Sin conexión con la nube. Verificá tu red e intentá de nuevo.');
   }
@@ -1445,7 +1479,7 @@ async function trySave(saveFn, errorElId){
 // Config save: saves + immediate Firebase sync + returns success
 async function saveConfig(key, val, label){
   try{
-    localStorage.setItem(key, JSON.stringify(val));
+    const str=JSON.stringify(val); metaSellar(key, localStorage.getItem(key), str); localStorage.setItem(key, str);
     if(window.fbReady && typeof window.syncNow==='function'){
       const ok = await window.syncNow();
       if(ok) return true;
@@ -1473,9 +1507,118 @@ function markSynced(){
   if(b) b.style.display='none';
 }
 
+// ══════════════════════════════════════════════════════════════════
+// BLINDAJE (zzzzz4 — ver claude/Diseno_Blindaje_Sincronizacion.md)
+// Listas que antes se subían ENTERAS (un dispositivo con copia vieja pisaba todo lo demás):
+// Grupos, Usuarios, Módulos, Configuración general, QR y Orientación Familiar.
+// Ahora cada guardado SELLA SOLO: compara contra lo que había y anota fecha/hora de cada
+// sub-registro que cambió (o se borró) en una ficha aparte `_meta_<clave>` = {c:{sub:ts}, b:{sub:ts}}.
+// Al subir y al bajar se fusiona sub-registro por sub-registro: gana el más reciente.
+// Sub-registro = elemento con id/key en listas, propiedad en objetos, el valor entero si no hay otra.
+// ══════════════════════════════════════════════════════════════════
+var META_KEYS=['gdv_g5','gdv_u5','gdv_modules5','gdv_home_config','gdv_qr_actualizar',
+  'of5_alumnos','of5_pagos','of5_encuentros','of5_asist','of5_part','of5_obspart','of5_obspago',
+  'of5_materias','of5_tarea_entregada','of5_tarea_comentario'];
+// Usuarios: un usuario que está SOLO en un dispositivo y sin sello es una copia vieja de una cuenta
+// eliminada → no se resucita (seguridad). En el resto se conserva (mejor reaparecer que perderse).
+var META_OPTS={'gdv_u5':{descartarLocalesSinTs:true}};
+window.META_KEYS=META_KEYS; window.META_OPTS=META_OPTS;
+function metaKey(k){ return '_meta_'+k; }
+function metaParse(str){
+  try{ var m=JSON.parse(str||'{}')||{}; return {c:m.c||{},b:m.b||{}}; }catch(e){ return {c:{},b:{}}; }
+}
+// Descompone un valor en sub-registros. tipo: 'arr' (lista con id/key únicos), 'obj' (objeto) o 'prim' (todo junto)
+function metaPartes(val){
+  var items={}, json={}, orden=[];
+  if(Array.isArray(val)){
+    for(var i=0;i<val.length;i++){
+      var x=val[i], s=null;
+      if(x&&typeof x==='object'){
+        if(x.id!==undefined&&x.id!==null&&x.id!=='') s='i:'+x.id;
+        else if(x.key!==undefined&&x.key!==null&&x.key!=='') s='k:'+x.key;
+      }
+      if(s===null||(s in items)) return {tipo:'prim'}; // sin identidad o repetida: se trata entero
+      items[s]=x; json[s]=JSON.stringify(x); orden.push(s);
+    }
+    return {tipo:'arr',items:items,json:json,orden:orden};
+  }
+  if(val&&typeof val==='object'){
+    Object.keys(val).forEach(function(p){ var s='p:'+p; items[s]=val[p]; json[s]=JSON.stringify(val[p]); orden.push(s); });
+    return {tipo:'obj',items:items,json:json,orden:orden};
+  }
+  return {tipo:'prim'};
+}
+function metaJSON(str){ try{ return JSON.parse(str); }catch(e){ return undefined; } }
+// Sella en la ficha de `k` lo que cambió entre prevStr y newStr (strings JSON). Devuelve la ficha nueva.
+function metaSellarStr(k, prevStr, newStr, ts, metaStr){
+  var m=metaParse(metaStr);
+  if(prevStr===newStr) return m;
+  var P=metaPartes(prevStr==null?undefined:metaJSON(prevStr)), N=metaPartes(metaJSON(newStr));
+  if(prevStr==null&&N.tipo!=='prim') P={tipo:N.tipo,items:{},json:{},orden:[]};
+  if(N.tipo==='prim'||P.tipo!==N.tipo){ m.c['_']=ts; return m; }
+  N.orden.forEach(function(s){ if(!(s in P.json)||P.json[s]!==N.json[s]) m.c[s]=ts; });
+  P.orden.forEach(function(s){ if(!(s in N.json)) m.b[s]=ts; });
+  if(N.tipo==='arr'){
+    var comunesP=P.orden.filter(function(s){return s in N.json;}), comunesN=N.orden.filter(function(s){return s in P.json;});
+    if(comunesP.join('|')!==comunesN.join('|')) m.c['__orden']=ts;
+  }
+  return m;
+}
+function metaSellar(k, prevStr, newStr){
+  try{
+    if(!META_KEYS||META_KEYS.indexOf(k)===-1) return;
+    var m=metaSellarStr(k, prevStr, newStr, Date.now(), localStorage.getItem(metaKey(k)));
+    localStorage.setItem(metaKey(k), JSON.stringify(m));
+  }catch(e){ console.warn('metaSellar '+k, e); }
+}
+window.metaSellar=metaSellar;
+// Fusiona local y nube de una clave sellada. Devuelve {val, meta} (strings). Nunca tira error.
+function metaFusionar(k, lStr, lMetaStr, cStr, cMetaStr){
+  var lm=metaParse(lMetaStr), cm=metaParse(cMetaStr);
+  if(cStr==null||cStr==='') return {val:lStr, meta:JSON.stringify(lm)};
+  if(lStr==null||lStr==='') return {val:cStr, meta:JSON.stringify(cm)};
+  var opts=(META_OPTS&&META_OPTS[k])||{};
+  var L=metaJSON(lStr), C=metaJSON(cStr);
+  if(L===undefined) return {val:cStr, meta:JSON.stringify(cm)};
+  if(C===undefined) return {val:lStr, meta:JSON.stringify(lm)};
+  var PL=metaPartes(L), PC=metaPartes(C);
+  var meta={c:{},b:{}};
+  Object.keys(lm.c).concat(Object.keys(cm.c)).forEach(function(s){ meta.c[s]=Math.max(lm.c[s]||0,cm.c[s]||0); });
+  Object.keys(lm.b).concat(Object.keys(cm.b)).forEach(function(s){ meta.b[s]=Math.max(lm.b[s]||0,cm.b[s]||0); });
+  if(PL.tipo==='prim'||PC.tipo==='prim'||PL.tipo!==PC.tipo){
+    var gana=(lm.c['_']||0)>(cm.c['_']||0)?lStr:cStr;
+    return {val:gana, meta:JSON.stringify(meta)};
+  }
+  var quedan={};
+  var todos=PC.orden.concat(PL.orden.filter(function(s){return !(s in PC.items);}));
+  todos.forEach(function(s){
+    var inL=(s in PL.items), inC=(s in PC.items);
+    var lc=lm.c[s]||0, cc=cm.c[s]||0, borr=Math.max(lm.b[s]||0, cm.b[s]||0);
+    var val, ts;
+    if(inL&&inC){ if(lc>cc){ val=PL.items[s]; ts=lc; } else { val=PC.items[s]; ts=cc; } }
+    else if(inL){ val=PL.items[s]; ts=lc; }
+    else { val=PC.items[s]; ts=cc; }
+    if(borr>0&&borr>=ts) return;                                   // borrado más reciente que el último cambio
+    if(inL&&!inC&&ts===0&&opts.descartarLocalesSinTs) return;      // copia vieja sin sello (usuarios)
+    quedan[s]=val;
+  });
+  var out;
+  if(PL.tipo==='arr'){
+    var base=(lm.c['__orden']||0)>(cm.c['__orden']||0)?PL.orden:PC.orden;
+    var otra=base===PL.orden?PC.orden:PL.orden;
+    var orden=base.concat(otra.filter(function(s){return base.indexOf(s)===-1;}));
+    out=[]; orden.forEach(function(s){ if(s in quedan){ out.push(quedan[s]); delete quedan[s]; } });
+  } else {
+    out={}; todos.forEach(function(s){ if(s in quedan) out[s.slice(2)]=quedan[s]; });
+  }
+  return {val:JSON.stringify(out), meta:JSON.stringify(meta)};
+}
+window.metaFusionar=metaFusionar;
+
 function saveK(key,val){
   try{
     const str=JSON.stringify(val);
+    metaSellar(key, localStorage.getItem(key), str); // solo actúa en META_KEYS; nunca tira error
     localStorage.setItem(key,str);
     localStorage.setItem('_local_ts_'+key, String(Date.now())); // track local save time
   }catch(e){
@@ -6835,12 +6978,18 @@ let ngSelectedColaboradores = [];
 
 const NG_TIPOS = ['Jóvenes','Adolescentes','Niños','Preadolescentes'];
 const NG_DIAS  = ['Lunes','Martes','Miércoles','Jueves','Viernes','Sábado','Domingo'];
-const NG_HORARIOS = [
-  '08:00','08:30','09:00','09:30','10:00','10:30','11:00','11:30',
-  '12:00','12:30','13:00','13:30','14:00','14:30','15:00','15:30',
-  '16:00','16:30','17:00','17:30','18:00','18:30','19:00','19:30',
-  '20:00','20:30','21:00','21:30','22:00'
-];
+// Horarios de reunión (zzzzz4): de 06:00 a 23:30 cada media hora, para Grupos de Vida y NG
+const HORARIOS_REUNION = (function(){ var out=[]; for(var h=6;h<=23;h++){ ['00','30'].forEach(function(m){ out.push((h<10?'0':'')+h+':'+m); }); } return out; })();
+const NG_HORARIOS = HORARIOS_REUNION;
+// Llena un <select> de horario. Si el valor actual no está en la lista (cargado antes o por consola),
+// se agrega como opción para que editar NO lo borre en silencio.
+function horarioLlenarSelect(sel, valor, sufijo, vacio){
+  if(!sel) return;
+  var opts=HORARIOS_REUNION.map(function(h){ return h+(sufijo||''); });
+  if(valor&&opts.indexOf(valor)===-1) opts.unshift(valor);
+  sel.innerHTML='<option value="">'+(vacio||'Sin definir')+'</option>'+opts.map(function(h){ return '<option value="'+h+'">'+h+'</option>'; }).join('');
+  sel.value=valor||'';
+}
 
 function ngRenderList(){
   const c=document.getElementById('ng-comunidades-list');
@@ -6937,7 +7086,8 @@ function ngOpenForm(id){
 
   const tipoOpts=NG_TIPOS.map(function(t){return '<option value="'+t+'"'+(ng&&ng.tipo===t?' selected':'')+'>'+t+'</option>';}).join('');
   const diaOpts=NG_DIAS.map(function(d){return '<option value="'+d+'"'+(ng&&ng.dia===d?' selected':'')+'>'+d+'</option>';}).join('');
-  const horOpts=NG_HORARIOS.map(function(h){return '<option value="'+h+'"'+(ng&&ng.horario===h?' selected':'')+'>'+h+'</option>';}).join('');
+  const horLista=(ng&&ng.horario&&NG_HORARIOS.indexOf(ng.horario)===-1)?[ng.horario].concat(NG_HORARIOS):NG_HORARIOS;
+  const horOpts=horLista.map(function(h){return '<option value="'+h+'"'+(ng&&ng.horario===h?' selected':'')+'>'+h+'</option>';}).join('');
   const membrosDisponibles=S.members.filter(function(m){return m.estado!=='Baja'&&m.condicion!=='Historico';})
     .sort(function(a,b){return listName(a).localeCompare(listName(b));});
 
@@ -7872,6 +8022,7 @@ function buildAgendaHTML(){
     <div id="agenda-top-eventos">
       <div class="nav" style="margin-bottom:1rem">
         <button class="nav-btn active" id="agenda-tab-btn-activos" onclick="agendaTab('activos',this)">🟢 Activos</button>
+        <button class="nav-btn" id="agenda-tab-btn-pausados" onclick="agendaTab('pausados',this)">⏸ Pausados</button>
         <button class="nav-btn" id="agenda-tab-btn-historico" onclick="agendaTab('historico',this)">📁 Histórico</button>
         <button class="nav-btn" id="agenda-tab-btn-cal" onclick="agendaTab('calendario',this)">📅 Calendario</button>
       </div>
@@ -7909,6 +8060,11 @@ function buildAgendaHTML(){
           </div>
         </div>
         <div id="agenda-proximos-list"></div>
+      </div>
+
+      <div id="agenda-tab-pausados" style="display:none">
+        <div style="font-size:12px;color:#fff;text-shadow:0 1px 4px rgba(0,0,0,.6);margin-bottom:8px">Actividades habituales que dejaron de repetirse. Sus fechas pasadas siguen en 📁 Histórico.</div>
+        <div id="agenda-pausados-list"></div>
       </div>
 
       <div id="agenda-tab-historico" style="display:none">
@@ -8076,6 +8232,7 @@ function buildAgendaHTML(){
           <div id="agenda-f-recur-hasta-wrap" style="display:none;background:#F9FAFB;border-radius:10px;padding:10px 12px">
             <label style="font-size:12px;color:#6B7280;display:block;margin-bottom:4px">Repetir hasta</label>
             <input type="date" id="agenda-f-recur-hasta">
+            <div id="agenda-f-recur-hasta-pausa" style="display:none;font-size:11px;color:#6B7280;margin-top:4px">⏸ Evento pausado: "Repetir hasta" se maneja desde ⏸ Pausados (al reactivar vuelve el valor anterior).</div>
           </div>
           <div style="background:#F9FAFB;border-radius:10px;padding:10px 12px">
             <label style="display:flex;align-items:center;gap:6px;cursor:pointer;font-size:13px;font-weight:500;color:#374151;margin-bottom:6px">
@@ -10237,8 +10394,13 @@ function agendaTab(tab,btn){
   var cal=document.getElementById('agenda-tab-calendario');
   var activos=document.getElementById('agenda-tab-activos');
   var historico=document.getElementById('agenda-tab-historico');
-  [cal,activos,historico].forEach(function(el){ if(el) el.style.display='none'; });
-  if(tab==='calendario'){
+  var pausados=document.getElementById('agenda-tab-pausados');
+  [cal,activos,historico,pausados].forEach(function(el){ if(el) el.style.display='none'; });
+  agendaActualizarContadorPausados();
+  if(tab==='pausados'){
+    if(pausados) pausados.style.display='block';
+    agendaRenderPausados();
+  } else if(tab==='calendario'){
     if(cal) cal.style.display='block';
     agendaRenderCalendario();
   } else if(tab==='historico'){
@@ -10312,6 +10474,256 @@ function agendaDescribirPosicionMensual(fechaStr){
   return posTxt+' '+DIAS_SEMANA[d.getDay()].toLowerCase()+' de cada mes';
 }
 
+// ══════════════════════════════════════════════════════════════════
+// PAUSAR / REACTIVAR eventos recurrentes (zzzzz4 — ver claude/Diseno_Agenda_Pausar.md)
+// Cada evento guarda sus períodos de pausa en e.pausas=[{desde,hasta,por,ts,motivo,hastaPrevio,auto}]
+// (hasta='' = pausa abierta). agendaGetOcurrencias saltea las fechas dentro de una pausa, así al
+// reactivar NO reaparecen en el Histórico las fechas del tiempo pausado. Además, al pausar se carga
+// "Repetir hasta" con la última fecha real, para que un dispositivo con una versión anterior tampoco
+// muestre fechas futuras. Todo vive dentro del evento (gdv_eventos, merge por id + _ts): sin claves nuevas.
+// ══════════════════════════════════════════════════════════════════
+function agendaSumarDias(fechaStr,n){
+  var d=parseLocalDate(fechaStr); d.setDate(d.getDate()+n); return dateToStr(d);
+}
+function agendaFechaEnPausa(e,fechaStr){
+  var ps=e&&e.pausas;
+  if(!ps||!ps.length) return false;
+  for(var i=0;i<ps.length;i++){
+    var p=ps[i];
+    if(p&&p.desde&&fechaStr>=p.desde&&(!p.hasta||fechaStr<=p.hasta)) return true;
+  }
+  return false;
+}
+function agendaPausaAbierta(e){
+  var ps=(e&&e.pausas)||[];
+  for(var i=ps.length-1;i>=0;i--){ if(ps[i]&&ps[i].desde&&!ps[i].hasta) return ps[i]; }
+  return null;
+}
+function agendaEstaPausado(e){ return !!agendaPausaAbierta(e); }
+function agendaEventoPorId(id){
+  return (S.eventos||[]).find(function(x){return Number(x.id)===Number(id);})||null;
+}
+function agendaEsRecurrente(e){
+  return !!(e&&e.tipoFecha!=='periodo'&&e.recurrencia&&e.recurrencia.tipo&&e.recurrencia.tipo!=='ninguna');
+}
+// La serie todavía tiene fechas desde `desdeStr` en adelante (no terminó por "Repetir hasta")
+function agendaSerieVigente(e,desdeStr){
+  if(!agendaEsRecurrente(e)) return false;
+  return !(e.recurrencia.hasta&&e.recurrencia.hasta<desdeStr);
+}
+// Botón ⏸: solo Habituales recurrentes creadas en Agenda (las De Grupos siguen al estado del Grupo/Comunidad)
+function agendaPuedePausar(e){
+  if(!e||e.origenTipo||e.estado==='Cancelado') return false;
+  if(typeof canCrearEventos==='function'&&!canCrearEventos()) return false;
+  if(agendaEstaPausado(e)) return false;
+  return agendaSerieVigente(e,agendaSumarDias(today(),1));
+}
+function agendaPuedeReactivar(e){
+  if(!e||e.origenTipo||!agendaEstaPausado(e)) return false;
+  if(typeof canCrearEventos==='function'&&!canCrearEventos()) return false;
+  return true;
+}
+// Última fecha real de la serie hasta `hastaStr` inclusive (considera excepciones y pausas anteriores); '' si no hubo
+function agendaUltimaOcurrenciaHasta(e,hastaStr){
+  if(!e||!e.fecha||e.fecha>hastaStr) return '';
+  var copia=Object.assign({},e,{estado:'Activo'});
+  var guardar=S.eventos;
+  S.eventos=[copia];
+  try{
+    var ocs=agendaGetOcurrencias(parseLocalDate(e.fecha),new Date(hastaStr+'T23:59:59'));
+  } finally { S.eventos=guardar; }
+  return ocs.length?ocs[ocs.length-1].fechaOcurrencia:'';
+}
+// Abre una pausa (copy-on-write: arrays y recurrencia nuevos). opts: {hoy, por, motivo, auto, desde}
+// - desde por defecto = mañana (la fecha de hoy se mantiene)
+// - "Repetir hasta" pasa a la última fecha real antes de la pausa (o queda el valor anterior si era menor)
+function agendaAplicarPausa(e,opts){
+  opts=opts||{};
+  var hoy=opts.hoy||today();
+  var desde=opts.desde||agendaSumarDias(hoy,1);
+  var rec=Object.assign({},e.recurrencia||{tipo:'ninguna'});
+  var hastaPrevio=rec.hasta||'';
+  var ultima=agendaUltimaOcurrenciaHasta(e,agendaSumarDias(desde,-1));
+  var nuevoHasta=ultima||agendaSumarDias(desde,-1);
+  if(hastaPrevio&&hastaPrevio<nuevoHasta) nuevoHasta=hastaPrevio;
+  rec.hasta=nuevoHasta;
+  var pausa={desde:desde,hasta:'',por:opts.por||'',ts:opts.ts||Date.now(),motivo:opts.motivo||'',hastaPrevio:hastaPrevio};
+  if(opts.auto) pausa.auto=true;
+  e.pausas=(e.pausas||[]).concat([pausa]);
+  e.recurrencia=rec;
+  e.estado='Inactivo';
+  e._ts=opts.ts||Date.now();
+  return pausa;
+}
+// Cierra la pausa abierta: el evento vuelve a repetirse desde `hoy` (inclusive). Si se reactiva antes de
+// que la pausa llegue a regir (mismo día), la pausa se descarta. "Repetir hasta" vuelve al valor previo.
+function agendaQuitarPausa(e,opts){
+  opts=opts||{};
+  var hoy=opts.hoy||today();
+  var abierta=agendaPausaAbierta(e);
+  if(!abierta) return false;
+  var hasta=agendaSumarDias(hoy,-1);
+  var nuevas=(e.pausas||[]).map(function(p){
+    if(p!==abierta) return p;
+    return Object.assign({},p,{hasta:hasta,reactivadoPor:opts.por||'',reactivadoTs:opts.ts||Date.now()});
+  }).filter(function(p){ return !(p.hasta&&p.hasta<p.desde); });
+  e.pausas=nuevas;
+  var rec=Object.assign({},e.recurrencia||{tipo:'ninguna'});
+  rec.hasta=abierta.hastaPrevio||'';
+  e.recurrencia=rec;
+  e.estado='Activo';
+  e._ts=opts.ts||Date.now();
+  return true;
+}
+// Revertir un evento exactamente a su copia previa (borra también los campos que no existían)
+function agendaRestaurarExacto(e,snap){
+  Object.keys(e).forEach(function(k){ if(!(k in snap)) delete e[k]; });
+  Object.assign(e,snap);
+}
+
+function agendaPedirMotivoPausa(ev,ultimaFecha){
+  return new Promise(function(resolve){
+    var ov=document.getElementById('agenda-dialogo-overlay');
+    if(!ov){
+      ov=document.createElement('div');
+      ov.id='agenda-dialogo-overlay';
+      ov.style.cssText='display:none;position:fixed;inset:0;background:rgba(0,0,0,.45);z-index:10000;align-items:center;justify-content:center;padding:1rem';
+      document.body.appendChild(ov);
+    }
+    ov.innerHTML='<div style="background:#fff;border-radius:14px;padding:1.5rem;width:100%;max-width:460px;max-height:85vh;overflow-y:auto;box-shadow:0 12px 40px rgba(0,0,0,.2)">'
+      +'<div style="font-size:15px;font-weight:700;color:#1F4E79;margin-bottom:8px">⏸ Pausar "'+escHtmlAgenda(ev.titulo)+'"</div>'
+      +'<div style="font-size:12.5px;color:#4B5563;margin-bottom:12px;line-height:1.5">Deja de repetirse desde mañana'+(ultimaFecha?' (última fecha: <strong>'+fmtAA(ultimaFecha)+'</strong>)':'')+'. Ya no aparece en Activos ni en el Calendario hacia adelante; <strong>todo su historial sigue en el Histórico</strong>. Se puede reactivar desde la pestaña ⏸ Pausados.</div>'
+      +'<label style="font-size:12px;color:#6B7280;display:block;margin-bottom:4px">Motivo <span style="color:#DC2626">*</span> <span style="color:#9CA3AF">(mínimo '+COMENT_MIN+' caracteres)</span></label>'
+      +'<textarea id="agenda-pausa-motivo" rows="3" style="width:100%;box-sizing:border-box;border:1px solid #D1D5DB;border-radius:8px;padding:8px;font-size:13px;font-family:inherit"></textarea>'
+      +'<div id="agenda-pausa-err" style="font-size:11.5px;color:#DC2626;min-height:16px;margin-top:4px"></div>'
+      +'<div style="display:flex;gap:8px;justify-content:flex-end;margin-top:8px">'
+        +'<button class="btn" id="agenda-pausa-cancelar">Cancelar</button>'
+        +'<button class="btn btn-primary" id="agenda-pausa-ok">⏸ Pausar</button>'
+      +'</div></div>';
+    ov.style.display='flex';
+    var ta=document.getElementById('agenda-pausa-motivo');
+    if(ta) ta.focus();
+    function cerrar(v){ ov.style.display='none'; ov.innerHTML=''; resolve(v); }
+    document.getElementById('agenda-pausa-cancelar').onclick=function(){cerrar(null);};
+    document.getElementById('agenda-pausa-ok').onclick=function(){
+      var txt=(ta&&ta.value||'').trim();
+      if(txt.length<COMENT_MIN){ document.getElementById('agenda-pausa-err').textContent='Escribí un motivo de al menos '+COMENT_MIN+' caracteres ('+txt.length+' ahora).'; return; }
+      cerrar(txt);
+    };
+  });
+}
+function escHtmlAgenda(s){
+  return String(s==null?'':s).replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/>/g,'&gt;').replace(/"/g,'&quot;');
+}
+function agendaRefrescarTrasPausa(){
+  agendaRenderCalendario();
+  agendaRenderBanner();
+  var act=document.getElementById('agenda-tab-activos');
+  if(act&&act.style.display!=='none') agendaRenderProximos();
+  var pau=document.getElementById('agenda-tab-pausados');
+  if(pau&&pau.style.display!=='none') agendaRenderPausados();
+  agendaActualizarContadorPausados();
+  if(typeof renderHomeEventosEspeciales==='function') renderHomeEventosEspeciales();
+  if(typeof renderHomeActividadesGrupos==='function') renderHomeActividadesGrupos();
+}
+async function agendaPausarEvento(id){
+  var ev=(S.eventos||[]).find(function(x){return Number(x.id)===Number(id);});
+  if(!ev) return;
+  if(!agendaPuedePausar(ev)){ alert('Este evento no se puede pausar.'); return; }
+  var ultima=agendaUltimaOcurrenciaHasta(ev,today());
+  var motivo=await agendaPedirMotivoPausa(ev,ultima);
+  if(!motivo) return;
+  var snap=JSON.parse(JSON.stringify(ev));
+  agendaAplicarPausa(ev,{por:currentUser?.name||'',motivo:motivo});
+  await saveK(SK.eventos,S.eventos);
+  try{
+    if(typeof window.fbUpload==='function') await window.fbUpload(true);
+  }catch(e){
+    agendaRestaurarExacto(ev,snap);
+    await saveK(SK.eventos,S.eventos);
+    alert('No se pudo guardar en la nube. El evento NO se pausó. Verificá tu conexión e intentá de nuevo.');
+    agendaRefrescarTrasPausa();
+    return;
+  }
+  agendaRefrescarTrasPausa();
+  showToast('⏸ "'+ev.titulo+'" pausado — lo encontrás en ⏸ Pausados','#6B7280');
+}
+async function agendaReactivarEvento(id){
+  var ev=(S.eventos||[]).find(function(x){return Number(x.id)===Number(id);});
+  if(!ev) return;
+  if(!agendaPuedeReactivar(ev)){ alert('Este evento no se puede reactivar desde acá.'); return; }
+  var abierta=agendaPausaAbierta(ev);
+  if(!confirm('¿Reactivar "'+ev.titulo+'"?\n\nVuelve a repetirse desde hoy'+(abierta&&abierta.hastaPrevio?' (hasta el '+fmtAA(abierta.hastaPrevio)+', como estaba antes de pausarlo)':'')+'. Las fechas del tiempo en pausa no aparecen en el Histórico.')) return;
+  var snap=JSON.parse(JSON.stringify(ev));
+  agendaQuitarPausa(ev,{por:currentUser?.name||''});
+  await saveK(SK.eventos,S.eventos);
+  try{
+    if(typeof window.fbUpload==='function') await window.fbUpload(true);
+  }catch(e){
+    agendaRestaurarExacto(ev,snap);
+    await saveK(SK.eventos,S.eventos);
+    alert('No se pudo guardar en la nube. El evento sigue pausado. Verificá tu conexión e intentá de nuevo.');
+    agendaRefrescarTrasPausa();
+    return;
+  }
+  agendaRefrescarTrasPausa();
+  showToast('▶ "'+ev.titulo+'" reactivado','#16A34A');
+}
+function agendaDescribirRecurrencia(e){
+  var r=e.recurrencia||{};
+  if(r.tipo==='semanal') return 'Semanal — '+DIAS_SEMANA[parseLocalDate(e.fecha).getDay()].toLowerCase();
+  if(r.tipo==='diaria') return 'Diaria';
+  if(r.tipo==='mensual') return r.mensualModo==='dia_semana'?('Mensual — '+agendaDescribirPosicionMensual(e.fecha)):('Mensual — día '+parseLocalDate(e.fecha).getDate());
+  return '';
+}
+function agendaEventosPausados(){
+  return (S.eventos||[]).filter(function(e){return e.estado!=='Cancelado'&&agendaEstaPausado(e);})
+    .sort(function(a,b){return (a.titulo||'').localeCompare(b.titulo||'');});
+}
+function agendaActualizarContadorPausados(){
+  var btn=document.getElementById('agenda-tab-btn-pausados');
+  if(!btn) return;
+  var n=agendaEventosPausados().length;
+  btn.textContent='⏸ Pausados'+(n?' ('+n+')':'');
+}
+function agendaRenderPausados(){
+  var wrap=document.getElementById('agenda-pausados-list');
+  if(!wrap) return;
+  agendaActualizarContadorPausados();
+  var lista=agendaEventosPausados();
+  if(!lista.length){
+    wrap.innerHTML='<div class="empty" style="background:#F9FAFB;border-radius:12px;padding:2rem">No hay eventos pausados</div>';
+    return;
+  }
+  wrap.innerHTML=lista.map(function(e){
+    var p=agendaPausaAbierta(e)||{};
+    var ultima=agendaUltimaOcurrenciaHasta(e,agendaSumarDias(p.desde||today(),-1));
+    var minLabel=agendaMinisterioLabel(e.ministerioId);
+    var accion='';
+    if(e.origenTipo){
+      accion='<div style="font-size:11px;color:#6B7280;max-width:180px;text-align:right">Se reactiva sola al activar el '+(e.origenTipo==='ng'?'la Comunidad NG':'Grupo de Vida')+'</div>';
+    } else if(agendaPuedeReactivar(e)){
+      accion='<button class="btn btn-sm" onclick="agendaReactivarEvento('+e.id+')" style="background:#DCFCE7;border-color:#86EFAC;color:#166534;font-weight:600">▶ Reactivar</button>';
+    }
+    return '<div class="card" style="margin-bottom:6px;padding:10px 12px;border-left:4px dashed #9CA3AF;background:#FAFAFA">'+
+      '<div style="display:flex;justify-content:space-between;align-items:flex-start;gap:8px">'+
+        '<div>'+
+          '<div style="display:flex;align-items:center;gap:6px;flex-wrap:wrap">'+
+            agendaBadgeTipoHtml(e)+
+            '<span style="font-size:10px;font-weight:700;padding:1px 7px;border-radius:999px;background:#E5E7EB;color:#374151">⏸ Pausado</span>'+
+            '<div style="font-weight:700;font-size:14px;color:#4B5563">'+escHtmlAgenda(e.titulo)+'</div>'+
+          '</div>'+
+          '<div style="font-size:12px;color:#6B7280;margin-top:2px">🔁 '+agendaDescribirRecurrencia(e)+(e.hora?' · 🕐 '+e.hora:'')+(e.lugar?' · 📍 '+escHtmlAgenda(e.lugar):'')+'</div>'+
+          (minLabel?'<div style="font-size:11px;color:#7C3AED;margin-top:2px">🤝 '+minLabel+'</div>':'')+
+          '<div style="font-size:11.5px;color:#374151;margin-top:4px">Pausado desde <strong>'+(p.desde?fmtAA(p.desde):'—')+'</strong>'+(p.por?' por '+escHtmlAgenda(p.por):(p.auto?' (automático)':''))+(ultima?' · Última fecha: '+fmtAA(ultima):'')+'</div>'+
+          (p.motivo?'<div style="font-size:11.5px;color:#6B7280;margin-top:2px;font-style:italic">“'+escHtmlAgenda(p.motivo)+'”</div>':'')+
+        '</div>'+
+        '<div style="flex-shrink:0">'+accion+'</div>'+
+      '</div>'+
+    '</div>';
+  }).join('');
+}
+
 function agendaGetOcurrencias(desde,hasta){
   var ocs=[];
   (S.eventos||[]).filter(function(e){return e.estado!=='Cancelado';}).forEach(function(e){
@@ -10348,7 +10760,7 @@ function agendaGetOcurrencias(desde,hasta){
     var posicionOrigen=Math.ceil(fechaBase.getDate()/7);
     while(cur<=tope&&pasos<520){ // tope de seguridad
       var fechaOc=cur.toISOString().slice(0,10);
-      if(cur>=desde&&cur>=fechaBase&&(e.excepciones||[]).indexOf(fechaOc)===-1){
+      if(cur>=desde&&cur>=fechaBase&&(e.excepciones||[]).indexOf(fechaOc)===-1&&!agendaFechaEnPausa(e,fechaOc)){
         var ov=(e.overrides||{})[fechaOc];
         ocs.push(Object.assign({},e,{fechaOcurrencia:fechaOc},ov?{titulo:ov.titulo||e.titulo,descripcion:ov.descripcion||e.descripcion,mensajeAsignados:(ov.mensajeAsignados&&ov.mensajeAsignados.length)?ov.mensajeAsignados:e.mensajeAsignados,personalizadoEsteDia:true}:{}));
       }
@@ -10883,6 +11295,11 @@ function agendaAbrirForm(eventoId, fechaPrefill, fechaOcurrencia){
   if(recurSel) recurSel.value=(ev&&ev.recurrencia&&ev.recurrencia.tipo)?ev.recurrencia.tipo:'ninguna';
   if(recurHasta) recurHasta.value=(ev&&ev.recurrencia&&ev.recurrencia.hasta)?ev.recurrencia.hasta:'';
   if(recurModo) recurModo.value=(ev&&ev.recurrencia&&ev.recurrencia.mensualModo)?ev.recurrencia.mensualModo:'dia_mes';
+  var evPausado=!!(ev&&agendaEstaPausado(ev));
+  if(recurHasta) recurHasta.disabled=evPausado;
+  if(recurSel) recurSel.disabled=evPausado;
+  var recurPausaNota=document.getElementById('agenda-f-recur-hasta-pausa');
+  if(recurPausaNota) recurPausaNota.style.display=evPausado?'block':'none';
   agendaToggleRecurrencia();
 
   document.getElementById('agenda-form-overlay').style.display='flex';
@@ -11081,6 +11498,7 @@ async function agendaGuardarEvento(){
   });
   data.reemplazos=nuevosReemplazos;
 
+  if(ev&&agendaEstaPausado(ev)) data.recurrencia=Object.assign({},ev.recurrencia);
   if(agendaEditingId){
     if(ev){ snapshotEvento=Object.assign({},ev); Object.assign(ev,data); ev._ts=Date.now(); }
   } else {
@@ -11275,6 +11693,7 @@ function agendaRenderOcurrenciasCard(o){
         (canCrearEventos()?'<div style="display:flex;gap:4px">'+
           '<button class="btn btn-sm" onclick="agendaAbrirForm('+o.id+',null,\''+o.fechaOcurrencia+'\')">✏️</button>'+
           '<button onclick="agendaEliminarEvento('+o.id+',\''+o.fechaOcurrencia+'\')" style="background:none;border:1px solid #FECACA;border-radius:6px;cursor:pointer;padding:3px 8px;color:#DC2626;font-size:12px">🗑️</button>'+
+          ((o.fechaOcurrencia>=today()&&agendaPuedePausar(agendaEventoPorId(o.id)))?'<button onclick="agendaPausarEvento('+o.id+')" title="Pausar: deja de repetirse desde mañana, sin perder el historial" style="background:none;border:1px solid #D1D5DB;border-radius:6px;cursor:pointer;padding:3px 8px;color:#4B5563;font-size:12px">⏸</button>':'')+
         '</div>':'')+
         btnChecklist+
       '</div>'+
@@ -11325,16 +11744,19 @@ function agendaSincronizarActividadOrigen(origenTipo, origenId, datos){
   var ev=S.eventos.find(function(e){return e.origenTipo===origenTipo&&String(e.origenId)===String(origenId);});
 
   if(!datos.activo||!datos.dia||!datos.horario){
-    // Desactivado/borrado, o sin día+horario definidos: si ya había una actividad, se corta
-    // hacia adelante (no se borra), para conservar el historial de cuando existía.
-    if(ev&&ev.recurrencia&&ev.recurrencia.tipo==='semanal'){
-      var ayer=new Date(); ayer.setDate(ayer.getDate()-1);
-      var ayerStr=dateToStr(ayer);
-      if(ev.recurrencia.hasta!==ayerStr){
-        ev.recurrencia.hasta=ayerStr;
-        ev._ts=Date.now();
-        return true;
-      }
+    // Desactivado/borrado, o sin día+horario definidos: si ya había una actividad, se PAUSA
+    // (zzzzz4): deja de repetirse desde mañana y su historial queda. Antes se movía "Repetir hasta"
+    // a ayer en cada sincronización (corría el corte día a día) y al reactivar el Grupo
+    // reaparecían en el Histórico las fechas del tiempo inactivo.
+    if(ev&&agendaEsRecurrente(ev)&&!agendaEstaPausado(ev)){
+      var hoyStr=today();
+      var desdePausa=agendaSumarDias(hoyStr,1);
+      // Si ya estaba cortada con la lógica vieja ("Repetir hasta" en el pasado), la pausa arranca
+      // el día siguiente a ese corte, para no inventar fechas entre el corte y hoy
+      if(ev.recurrencia.hasta&&ev.recurrencia.hasta<hoyStr) desdePausa=agendaSumarDias(ev.recurrencia.hasta,1);
+      agendaAplicarPausa(ev,{hoy:hoyStr,desde:desdePausa,auto:true,por:'',motivo:(origenTipo==='ng'?'Comunidad NG':'Grupo de Vida')+' inactivo o sin día/horario'});
+      ev.pausas[ev.pausas.length-1].hastaPrevio='';
+      return true;
     }
     return false;
   }
@@ -11368,7 +11790,23 @@ function agendaSincronizarActividadOrigen(origenTipo, origenId, datos){
   var diaActualIdx=new Date(ev.fecha+'T00:00:00').getDay();
   var diaNuevoIdx=DIAS_SEMANA.indexOf(datos.dia);
   if(diaActualIdx!==diaNuevoIdx){ ev.fecha=agendaProximaFechaParaDia(datos.dia); cambio=true; }
-  if(ev.recurrencia&&ev.recurrencia.hasta){ ev.recurrencia.hasta=''; cambio=true; } // reabrir si venía cortada
+  // Reabrir si venía pausada o cortada (zzzzz4): las fechas del tiempo inactivo NO vuelven al Histórico
+  if(agendaEstaPausado(ev)){
+    agendaQuitarPausa(ev,{por:'Sincronización automática'});
+    if(ev.recurrencia.hasta){ ev.recurrencia=Object.assign({},ev.recurrencia,{hasta:''}); }
+    cambio=true;
+  } else if(ev.recurrencia&&ev.recurrencia.hasta){
+    // Cortada con la lógica vieja (sin pausa registrada): se registra el hueco como pausa cerrada
+    var hoyR=today();
+    var desdeHueco=agendaSumarDias(ev.recurrencia.hasta,1);
+    var hastaHueco=agendaSumarDias(hoyR,-1);
+    if(desdeHueco<=hastaHueco){
+      ev.pausas=(ev.pausas||[]).concat([{desde:desdeHueco,hasta:hastaHueco,por:'',ts:Date.now(),motivo:'Corte anterior a zzzzz4',hastaPrevio:'',auto:true}]);
+    }
+    ev.recurrencia=Object.assign({},ev.recurrencia,{hasta:''});
+    if(ev.estado==='Inactivo') ev.estado='Activo';
+    cambio=true;
+  }
   if(!ev.tipoActividad){ ev.tipoActividad='habitual'; cambio=true; }
   if(cambio) ev._ts=Date.now();
   return cambio;
@@ -12797,8 +13235,7 @@ function cfgOpenNewGroup(){
   if(genSel) genSel.value='Mujeres';
   var diaSel=document.getElementById('cfg-gf-dia');
   if(diaSel) diaSel.value='';
-  var horSel=document.getElementById('cfg-gf-horario');
-  if(horSel) horSel.value='';
+  horarioLlenarSelect(document.getElementById('cfg-gf-horario'),'',' hs');
   cfgPopulateFacSelects(null, null);
   document.getElementById('cfg-group-modal').style.display='flex';
 }
@@ -12814,8 +13251,7 @@ function cfgEditGroup(id){
   if(genSel) genSel.value=g.type||'Mujeres';
   var diaSel=document.getElementById('cfg-gf-dia');
   if(diaSel) diaSel.value=g.dia||'';
-  var horSel=document.getElementById('cfg-gf-horario');
-  if(horSel) horSel.value=g.horario||'';
+  horarioLlenarSelect(document.getElementById('cfg-gf-horario'),g.horario||'',' hs');
   cfgPopulateFacSelects(g.facId||null, g.facId2||null);
   document.getElementById('cfg-group-modal').style.display='flex';
 }
@@ -26551,21 +26987,6 @@ boot();
     <label style="font-size:13px;color:#4B5563;display:block;margin-bottom:4px">Horario</label>
     <select id="cfg-gf-horario" style="width:100%;margin-bottom:10px">
       <option value="">Sin definir</option>
-      <option value="08:00 hs">08:00 hs</option><option value="08:30 hs">08:30 hs</option>
-      <option value="09:00 hs">09:00 hs</option><option value="09:30 hs">09:30 hs</option>
-      <option value="10:00 hs">10:00 hs</option><option value="10:30 hs">10:30 hs</option>
-      <option value="11:00 hs">11:00 hs</option><option value="11:30 hs">11:30 hs</option>
-      <option value="12:00 hs">12:00 hs</option><option value="12:30 hs">12:30 hs</option>
-      <option value="13:00 hs">13:00 hs</option><option value="13:30 hs">13:30 hs</option>
-      <option value="14:00 hs">14:00 hs</option><option value="14:30 hs">14:30 hs</option>
-      <option value="15:00 hs">15:00 hs</option><option value="15:30 hs">15:30 hs</option>
-      <option value="16:00 hs">16:00 hs</option><option value="16:30 hs">16:30 hs</option>
-      <option value="17:00 hs">17:00 hs</option><option value="17:30 hs">17:30 hs</option>
-      <option value="18:00 hs">18:00 hs</option>
-      <option value="18:30 hs">18:30 hs</option><option value="19:00 hs">19:00 hs</option>
-      <option value="19:30 hs">19:30 hs</option><option value="20:00 hs">20:00 hs</option>
-      <option value="20:30 hs">20:30 hs</option><option value="21:00 hs">21:00 hs</option>
-      <option value="21:30 hs">21:30 hs</option><option value="22:00 hs">22:00 hs</option>
     </select>
     <label style="font-size:13px;color:#4B5563;display:block;margin:10px 0 4px">Facilitador</label>
     <select id="cfg-gf-fac" style="width:100%" onchange="cfgCheckFac2()"></select>

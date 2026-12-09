@@ -504,6 +504,12 @@ const KEY_GROUPS = {
   'oracion': ['_tomb_gdv_oracion_motivos','gdv_oracion_motivos','_tomb_gdv_oracion_mensajes','gdv_oracion_mensajes'],
   // Finanzas (zzx): documento propio, TODO cifrado (montos, saldos, cierres). Merge por id+_ts en las 4 claves.
   'finanzas': ['_tomb_gdv_fin_movs','gdv_fin_movs','gdv_fin_meses','gdv_fin_llave','gdv_fin_config'],
+  // Cronograma de Celebraciones (zzzzz6, ver claude/Traspaso_Cronograma_Celebraciones.md): documento propio.
+  // Un registro por cosa (asignación, momento, canción...), merge por id+_ts. Primero tombstones, después datos.
+  'cronograma': ['_tomb_gdv_crono_puestos','_tomb_gdv_crono_acts','_tomb_gdv_crono_mensaje','_tomb_gdv_crono_especiales','_tomb_gdv_crono_asig','_tomb_gdv_crono_acept','_tomb_gdv_crono_pedidos','_tomb_gdv_crono_momentos','_tomb_gdv_crono_items','_tomb_gdv_crono_indic','_tomb_gdv_repertorio',
+                 'gdv_crono_puestos','gdv_crono_acts','gdv_crono_mensaje','gdv_crono_especiales','gdv_crono_asig','gdv_crono_acept','gdv_crono_pedidos','gdv_crono_momentos','gdv_crono_items','gdv_crono_indic','gdv_repertorio','gdv_crono_config'],
+  // Historial del Cronograma: solo se agrega (nunca se edita ni se borra). Aparte por tamaño.
+  'cronograma_log': ['gdv_crono_log'],
   'formularios': ['_tomb_gdv_formularios','gdv_formularios','_tomb_gdv_form_respuestas','gdv_form_respuestas','_tomb_gdv_form_analisis','gdv_form_analisis'],
   'of':      ['of5_alumnos','of5_pagos','of5_encuentros','of5_asist',
                'of5_part','of5_obspart','of5_obspago','of5_materias',
@@ -534,8 +540,8 @@ window.fbUpload = async function(force) {
   // como una sola operación atómica): si otro dispositivo escribe justo en el medio,
   // Firestore reintenta solo esta operación con los datos frescos — así dos guardados
   // casi simultáneos (aunque sean de grupos o módulos distintos) nunca se pisan entre sí.
-  const MERGE_KEYS=['gdv_m5','gdv_r5','gdv_disc_records','gdv_disc_cursadas','gdv_disc_inscripciones','gdv_ng_records','gdv_checklists','gdv_checklist_tareas','gdv_checklist_secciones','gdv_formularios','gdv_form_respuestas','gdv_form_analisis','gdv_eventos','gdv_campanas','gdv_ng5','gdv_disc_pasos','of5_cursadas','gdv_oracion_motivos','gdv_oracion_mensajes','gdv_ministerios','gdv_areas_servicio','gdv_celebraciones','gdv_celeb_marcas','gdv_roles5','gdv_fin_movs','gdv_fin_meses','gdv_fin_llave','gdv_fin_config'];
-  const TOMB_MAP={'gdv_m5':'_tomb_gdv_m5','gdv_r5':'_tomb_gdv_r5','gdv_disc_records':'_tomb_gdv_disc_records','gdv_disc_cursadas':'_tomb_gdv_disc_cursadas','gdv_disc_inscripciones':'_tomb_gdv_disc_inscripciones','gdv_ng_records':'_tomb_gdv_ng_records','gdv_checklists':'_tomb_gdv_checklists','gdv_checklist_tareas':'_tomb_gdv_checklist_tareas','gdv_checklist_secciones':'_tomb_gdv_checklist_secciones','gdv_formularios':'_tomb_gdv_formularios','gdv_form_respuestas':'_tomb_gdv_form_respuestas','gdv_form_analisis':'_tomb_gdv_form_analisis','gdv_eventos':'_tomb_gdv_eventos','gdv_campanas':'_tomb_gdv_campanas','gdv_ng5':'_tomb_gdv_ng5','gdv_disc_pasos':'_tomb_gdv_disc_pasos','of5_cursadas':'_tomb_of5_cursadas','gdv_oracion_motivos':'_tomb_gdv_oracion_motivos','gdv_oracion_mensajes':'_tomb_gdv_oracion_mensajes','gdv_ministerios':'_tomb_gdv_ministerios','gdv_areas_servicio':'_tomb_gdv_areas_servicio','gdv_celebraciones':'_tomb_gdv_celebraciones','gdv_roles5':'_tomb_gdv_roles5','gdv_fin_movs':'_tomb_gdv_fin_movs'};
+  const MERGE_KEYS=['gdv_m5','gdv_r5','gdv_disc_records','gdv_disc_cursadas','gdv_disc_inscripciones','gdv_ng_records','gdv_checklists','gdv_checklist_tareas','gdv_checklist_secciones','gdv_formularios','gdv_form_respuestas','gdv_form_analisis','gdv_eventos','gdv_campanas','gdv_ng5','gdv_disc_pasos','of5_cursadas','gdv_oracion_motivos','gdv_oracion_mensajes','gdv_ministerios','gdv_areas_servicio','gdv_celebraciones','gdv_celeb_marcas','gdv_roles5','gdv_fin_movs','gdv_fin_meses','gdv_fin_llave','gdv_fin_config','gdv_crono_puestos','gdv_crono_acts','gdv_crono_mensaje','gdv_crono_especiales','gdv_crono_asig','gdv_crono_acept','gdv_crono_pedidos','gdv_crono_momentos','gdv_crono_items','gdv_crono_indic','gdv_repertorio','gdv_crono_log'];
+  const TOMB_MAP={'gdv_m5':'_tomb_gdv_m5','gdv_r5':'_tomb_gdv_r5','gdv_disc_records':'_tomb_gdv_disc_records','gdv_disc_cursadas':'_tomb_gdv_disc_cursadas','gdv_disc_inscripciones':'_tomb_gdv_disc_inscripciones','gdv_ng_records':'_tomb_gdv_ng_records','gdv_checklists':'_tomb_gdv_checklists','gdv_checklist_tareas':'_tomb_gdv_checklist_tareas','gdv_checklist_secciones':'_tomb_gdv_checklist_secciones','gdv_formularios':'_tomb_gdv_formularios','gdv_form_respuestas':'_tomb_gdv_form_respuestas','gdv_form_analisis':'_tomb_gdv_form_analisis','gdv_eventos':'_tomb_gdv_eventos','gdv_campanas':'_tomb_gdv_campanas','gdv_ng5':'_tomb_gdv_ng5','gdv_disc_pasos':'_tomb_gdv_disc_pasos','of5_cursadas':'_tomb_of5_cursadas','gdv_oracion_motivos':'_tomb_gdv_oracion_motivos','gdv_oracion_mensajes':'_tomb_gdv_oracion_mensajes','gdv_ministerios':'_tomb_gdv_ministerios','gdv_areas_servicio':'_tomb_gdv_areas_servicio','gdv_celebraciones':'_tomb_gdv_celebraciones','gdv_roles5':'_tomb_gdv_roles5','gdv_fin_movs':'_tomb_gdv_fin_movs','gdv_crono_puestos':'_tomb_gdv_crono_puestos','gdv_crono_acts':'_tomb_gdv_crono_acts','gdv_crono_mensaje':'_tomb_gdv_crono_mensaje','gdv_crono_especiales':'_tomb_gdv_crono_especiales','gdv_crono_asig':'_tomb_gdv_crono_asig','gdv_crono_acept':'_tomb_gdv_crono_acept','gdv_crono_pedidos':'_tomb_gdv_crono_pedidos','gdv_crono_momentos':'_tomb_gdv_crono_momentos','gdv_crono_items':'_tomb_gdv_crono_items','gdv_crono_indic':'_tomb_gdv_crono_indic','gdv_repertorio':'_tomb_gdv_repertorio'};
   const TOMB_KEYS=Object.values(TOMB_MAP);
   try {
     const uploadTs=Date.now();
@@ -775,6 +781,54 @@ window.fbCelebEscuchar = function(onCambio){
   }, function(err){ console.warn('fbCelebEscuchar error:', err); });
 };
 
+// ── Cronograma de Celebraciones (zzzzz6) ──
+// Fusiona en localStorage lo que vino de la nube para los documentos 'cronograma' y 'cronograma_log'
+// (mismo criterio que la descarga general: tombstones primero, después merge por id+_ts; la
+// configuración del módulo va sellada, sub-registro por sub-registro, como la Config general).
+function cronoFusionarDesdeNube(docName, cloud){
+  (KEY_GROUPS[docName]||[]).forEach(function(k){
+    if(!cloud || cloud[k]===undefined) return;
+    if(k.indexOf('_tomb_')===0){ localStorage.setItem(k, mergeTombstones(localStorage.getItem(k), cloud[k])); return; }
+    if((window.META_KEYS||[]).includes(k)){
+      const r=window.metaFusionar(k, localStorage.getItem(k), localStorage.getItem('_meta_'+k), cloud[k], cloud['_meta_'+k]);
+      localStorage.setItem(k, r.val); localStorage.setItem('_meta_'+k, r.meta);
+      return;
+    }
+    localStorage.setItem(k, mergeByTs(localStorage.getItem(k), cloud[k], k==='gdv_crono_log'?undefined:'_tomb_'+k));
+  });
+}
+// Sincronización LIVIANA del Cronograma: solo sus dos documentos (no toda la base), en UNA transacción
+// (leer + fusionar + escribir). La usan cronoGuardar / cronoQuitar / cronoLog. Lanza error si falla.
+window.fbCronoSync = async function(){
+  const DOCS=['cronograma','cronograma_log'];
+  const refs=DOCS.map(function(d){ return doc(db, VNG_COL, d); });
+  try{
+    await runTransaction(db, async (transaction) => {
+      const snaps=[];
+      for(const r of refs) snaps.push(await transaction.get(r));
+      snaps.forEach(function(sn){
+        const c=sn.exists()?sn.data():{};
+        if(Number(c._restore_epoch||0) > Number(localStorage.getItem('_vng_restore_epoch')||0)) throw new Error('VNG_RESTAURADO:'+c._restore_epoch);
+      });
+      DOCS.forEach(function(d,i){ cronoFusionarDesdeNube(d, snaps[i].exists()?snaps[i].data():{}); });
+      const ts=Date.now();
+      DOCS.forEach(function(d,i){
+        const data={ _ts: ts };
+        KEY_GROUPS[d].forEach(function(k){
+          const v=localStorage.getItem(k); if(v) data[k]=v;
+          if((window.META_KEYS||[]).includes(k)){ const m=localStorage.getItem('_meta_'+k); if(m) data['_meta_'+k]=m; }
+          localStorage.setItem('_local_ts_'+k, String(ts));
+        });
+        transaction.set(refs[i], data, {merge:true});
+      });
+    });
+  }catch(e){
+    if(e && String(e.message||'').indexOf('VNG_RESTAURADO:')===0 && typeof window.vngRestauracionDetectada==='function') window.vngRestauracionDetectada(Number(String(e.message).split(':')[1]));
+    throw e;
+  }
+  return true;
+};
+
 // Alias para compatibilidad con código existente
 function mergeMembers(localStr, cloudStr){ return mergeByTs(localStr, cloudStr, '_tomb_gdv_m5'); }
 window.VNG_KEY_GROUPS = KEY_GROUPS;
@@ -806,8 +860,8 @@ window.fbDownload = async function() {
               var fbTs=parseInt(data['_ts']||'0');
               var localTs=parseInt(localStorage.getItem('_local_ts_'+k)||'0');
               // Arrays que se mergean registro a registro por _ts (nunca pisar en bloque)
-              const MERGE_KEYS=['gdv_m5','gdv_r5','gdv_disc_records','gdv_disc_cursadas','gdv_disc_inscripciones','gdv_ng_records','gdv_checklists','gdv_checklist_tareas','gdv_checklist_secciones','gdv_formularios','gdv_form_respuestas','gdv_form_analisis','gdv_eventos','gdv_campanas','gdv_ng5','gdv_disc_pasos','of5_cursadas','gdv_oracion_motivos','gdv_oracion_mensajes','gdv_ministerios','gdv_areas_servicio','gdv_celebraciones','gdv_celeb_marcas','gdv_roles5','gdv_fin_movs','gdv_fin_meses','gdv_fin_llave','gdv_fin_config'];
-              const TOMB_MAP={'gdv_m5':'_tomb_gdv_m5','gdv_r5':'_tomb_gdv_r5','gdv_disc_records':'_tomb_gdv_disc_records','gdv_disc_cursadas':'_tomb_gdv_disc_cursadas','gdv_disc_inscripciones':'_tomb_gdv_disc_inscripciones','gdv_ng_records':'_tomb_gdv_ng_records','gdv_checklists':'_tomb_gdv_checklists','gdv_checklist_tareas':'_tomb_gdv_checklist_tareas','gdv_checklist_secciones':'_tomb_gdv_checklist_secciones','gdv_formularios':'_tomb_gdv_formularios','gdv_form_respuestas':'_tomb_gdv_form_respuestas','gdv_form_analisis':'_tomb_gdv_form_analisis','gdv_eventos':'_tomb_gdv_eventos','gdv_campanas':'_tomb_gdv_campanas','gdv_ng5':'_tomb_gdv_ng5','gdv_disc_pasos':'_tomb_gdv_disc_pasos','of5_cursadas':'_tomb_of5_cursadas','gdv_oracion_motivos':'_tomb_gdv_oracion_motivos','gdv_oracion_mensajes':'_tomb_gdv_oracion_mensajes','gdv_ministerios':'_tomb_gdv_ministerios','gdv_areas_servicio':'_tomb_gdv_areas_servicio','gdv_celebraciones':'_tomb_gdv_celebraciones','gdv_roles5':'_tomb_gdv_roles5','gdv_fin_movs':'_tomb_gdv_fin_movs'};
+              const MERGE_KEYS=['gdv_m5','gdv_r5','gdv_disc_records','gdv_disc_cursadas','gdv_disc_inscripciones','gdv_ng_records','gdv_checklists','gdv_checklist_tareas','gdv_checklist_secciones','gdv_formularios','gdv_form_respuestas','gdv_form_analisis','gdv_eventos','gdv_campanas','gdv_ng5','gdv_disc_pasos','of5_cursadas','gdv_oracion_motivos','gdv_oracion_mensajes','gdv_ministerios','gdv_areas_servicio','gdv_celebraciones','gdv_celeb_marcas','gdv_roles5','gdv_fin_movs','gdv_fin_meses','gdv_fin_llave','gdv_fin_config','gdv_crono_puestos','gdv_crono_acts','gdv_crono_mensaje','gdv_crono_especiales','gdv_crono_asig','gdv_crono_acept','gdv_crono_pedidos','gdv_crono_momentos','gdv_crono_items','gdv_crono_indic','gdv_repertorio','gdv_crono_log'];
+              const TOMB_MAP={'gdv_m5':'_tomb_gdv_m5','gdv_r5':'_tomb_gdv_r5','gdv_disc_records':'_tomb_gdv_disc_records','gdv_disc_cursadas':'_tomb_gdv_disc_cursadas','gdv_disc_inscripciones':'_tomb_gdv_disc_inscripciones','gdv_ng_records':'_tomb_gdv_ng_records','gdv_checklists':'_tomb_gdv_checklists','gdv_checklist_tareas':'_tomb_gdv_checklist_tareas','gdv_checklist_secciones':'_tomb_gdv_checklist_secciones','gdv_formularios':'_tomb_gdv_formularios','gdv_form_respuestas':'_tomb_gdv_form_respuestas','gdv_form_analisis':'_tomb_gdv_form_analisis','gdv_eventos':'_tomb_gdv_eventos','gdv_campanas':'_tomb_gdv_campanas','gdv_ng5':'_tomb_gdv_ng5','gdv_disc_pasos':'_tomb_gdv_disc_pasos','of5_cursadas':'_tomb_of5_cursadas','gdv_oracion_motivos':'_tomb_gdv_oracion_motivos','gdv_oracion_mensajes':'_tomb_gdv_oracion_mensajes','gdv_ministerios':'_tomb_gdv_ministerios','gdv_areas_servicio':'_tomb_gdv_areas_servicio','gdv_celebraciones':'_tomb_gdv_celebraciones','gdv_roles5':'_tomb_gdv_roles5','gdv_fin_movs':'_tomb_gdv_fin_movs','gdv_crono_puestos':'_tomb_gdv_crono_puestos','gdv_crono_acts':'_tomb_gdv_crono_acts','gdv_crono_mensaje':'_tomb_gdv_crono_mensaje','gdv_crono_especiales':'_tomb_gdv_crono_especiales','gdv_crono_asig':'_tomb_gdv_crono_asig','gdv_crono_acept':'_tomb_gdv_crono_acept','gdv_crono_pedidos':'_tomb_gdv_crono_pedidos','gdv_crono_momentos':'_tomb_gdv_crono_momentos','gdv_crono_items':'_tomb_gdv_crono_items','gdv_crono_indic':'_tomb_gdv_crono_indic','gdv_repertorio':'_tomb_gdv_repertorio'};
               const TOMB_KEYS=Object.values(TOMB_MAP);
               if(TOMB_KEYS.includes(k)){
                 // Tombstones: siempre mezclar (unión por id, gana el más reciente) — deben
@@ -974,7 +1028,7 @@ console.log('Firebase: initialized OK');
 // IMPORTANTE: cambiar este valor cada vez que se publique una versión nueva del archivo
 // (alcanza con la fecha; si se publica más de una vez el mismo día, agregar una letra/número).
 // Sin este cambio, la app no se da cuenta de que hay una versión más nueva dando vueltas.
-const APP_VERSION = '2026-08-24-zzzzz5';
+const APP_VERSION = '2026-08-24-zzzzz6';
 window._vngUpdating = false;
 async function fbCheckVersion(){
   try{
@@ -1073,6 +1127,7 @@ window.fbDownload().then(function(hasData) {
         S.oracionMotivos = _ld('gdv_oracion_motivos', S.oracionMotivos ||[]);
         S.oracionMensajes= _ld('gdv_oracion_mensajes',S.oracionMensajes||[]);
         S.homeConfig     = _ld('gdv_home_config',     S.homeConfig     ||{});
+        if(typeof window.cronoCargarLS==='function') window.cronoCargarLS(); // Cronograma (zzzzz6)
       }
       // Load permisos from Firebase if this device has none configured
       // Reload permisos from localStorage (now updated from Firebase if it was empty)
@@ -1155,6 +1210,18 @@ const MODULES_PERM=[
     {key:'disc_cursos', label:'🎓 Crear, editar, deshabilitar y eliminar Cursos (Admin)'},
     {key:'disc_scope_cursada', label:'📖 Limitar a sus Cursadas asignadas'},
   ]},
+  // Cronograma de Celebraciones (zzzzz6). La clave del bloque es la del módulo: se oculta mientras Adoración está Inactivo.
+  {key:'adoracion', label:'Adoración · Cronograma de Celebraciones', icon:'🎵', screens:[
+    {key:'crono_home_involucrados', label:'🏠 Botón "Involucrados" del Inicio (vista consolidada de todas las áreas, solo lectura)'},
+    {key:'crono_home_orden',        label:'🏠 Botón "Orden" del Inicio (orden completo de todas las áreas, solo lectura)'},
+    {key:'crono_asignar_adoracion', label:'Asignar las tareas de Adoración y armar los ensayos (Líder Propósito: solo en el Propósito que lidera)'},
+    {key:'crono_asignar_conexion',  label:'Asignar Anfitriones, Mesa de Conexión y Recepción'},
+    {key:'crono_asignar_pastoral',  label:'Asignar Mensaje, Anuncios y Momentos especiales'},
+    {key:'crono_asignar_compa',     label:'Asignar las tareas de Compañerismo (reservado para más adelante)'},
+    {key:'crono_orden_editar',      label:'Editar el Orden de la celebración (momentos y canciones)'},
+    {key:'crono_config',            label:'⚙️ Configurar el módulo (tareas, celebraciones, orden habitual)'},
+    {key:'crono_editar_cerrada',    label:'🔒 Editar una actividad ya cerrada (pide motivo y queda en el historial)'},
+  ]},
   {key:'config', label:'Configuración', icon:'⚙️', screens:[
     {key:'config', label:'Acceso completo al sistema'},
   ]},
@@ -1196,7 +1263,7 @@ const SCREENS=MODULES_PERM.flatMap(function(m){return m.screens;});
 
 // Default permission matrix
 const DEFAULT_PERMISOS={
-  pastor      : {comentarios_rebanos:'ejecuta',servicio_admin:'ejecuta',categoria_editar:'ejecuta',oracion_crear:'ejecuta',gdv_dashboard:'ejecuta',gdv_cargar:'ejecuta',gdv_registros:'ejecuta',miembros_ver:'ejecuta',miembros_editar:'ejecuta',nuevos:'ejecuta',of:'ejecuta',config:'ninguno',disc_dashboard:'ejecuta',disc_cargar:'ejecuta',disc_registros:'ejecuta',disc_pasos:'ninguno',disc_inscripciones:'ninguno',disc_scope_cursada:'ninguno',gdv_scope_grupo:'ninguno',ng_dashboard:'ejecuta',ng_cargar:'ejecuta',ng_registros:'ejecuta',ng_scope_grupo:'ninguno',agenda_ver:'ninguno',agenda_crear:'ninguno',equipo_ver:'ninguno',equipo_crear:'ninguno',formularios_ver:'ninguno',formularios_crear:'ninguno',nuevos_mensaje_wa:'ejecuta',agenda_mensaje_externo:'ejecuta',equipo_admin:'ejecuta',oracion_ver:'ejecuta',oracion_todos:'ejecuta',oracion_cerrar:'ejecuta',formularios_todos:'ejecuta',nuevos_contactar:'ejecuta',nuevos_gestionar:'ejecuta',nuevos_eliminar:'ninguno',nuevos_editar:'ejecuta',celeb_historico:'ejecuta',celeb_ausencias:'ejecuta',celeb_dashboard:'ejecuta',fin_ver:'ejecuta',fin_editar:'ejecuta',personas_hitos:'ejecuta'},
+  pastor      : {comentarios_rebanos:'ejecuta',servicio_admin:'ejecuta',categoria_editar:'ejecuta',oracion_crear:'ejecuta',gdv_dashboard:'ejecuta',gdv_cargar:'ejecuta',gdv_registros:'ejecuta',miembros_ver:'ejecuta',miembros_editar:'ejecuta',nuevos:'ejecuta',of:'ejecuta',config:'ninguno',disc_dashboard:'ejecuta',disc_cargar:'ejecuta',disc_registros:'ejecuta',disc_pasos:'ninguno',disc_inscripciones:'ninguno',disc_scope_cursada:'ninguno',gdv_scope_grupo:'ninguno',ng_dashboard:'ejecuta',ng_cargar:'ejecuta',ng_registros:'ejecuta',ng_scope_grupo:'ninguno',agenda_ver:'ninguno',agenda_crear:'ninguno',equipo_ver:'ninguno',equipo_crear:'ninguno',formularios_ver:'ninguno',formularios_crear:'ninguno',nuevos_mensaje_wa:'ejecuta',agenda_mensaje_externo:'ejecuta',equipo_admin:'ejecuta',oracion_ver:'ejecuta',oracion_todos:'ejecuta',oracion_cerrar:'ejecuta',formularios_todos:'ejecuta',nuevos_contactar:'ejecuta',nuevos_gestionar:'ejecuta',nuevos_eliminar:'ninguno',nuevos_editar:'ejecuta',celeb_historico:'ejecuta',celeb_ausencias:'ejecuta',celeb_dashboard:'ejecuta',fin_ver:'ejecuta',fin_editar:'ejecuta',personas_hitos:'ejecuta',crono_home_involucrados:'ejecuta',crono_home_orden:'ejecuta',crono_asignar_pastoral:'ejecuta',crono_orden_editar:'ejecuta'},
   lider       : {oracion_ver:'consulta',oracion_crear:'ejecuta',gdv_dashboard:'consulta',gdv_cargar:'ejecuta',gdv_registros:'consulta',miembros_ver:'consulta',miembros_editar:'ninguno',nuevos:'consulta',of:'ninguno',config:'ninguno',disc_dashboard:'consulta',disc_cargar:'ejecuta',disc_registros:'consulta',disc_pasos:'ninguno',disc_inscripciones:'ninguno',disc_scope_cursada:'ejecuta',gdv_scope_grupo:'ninguno',ng_dashboard:'consulta',ng_cargar:'ejecuta',ng_registros:'consulta',ng_scope_grupo:'ejecuta',agenda_ver:'ninguno',agenda_crear:'ninguno',equipo_ver:'ninguno',equipo_crear:'ninguno',formularios_ver:'ninguno',formularios_crear:'ninguno'},
   facilitador : {oracion_ver:'consulta',oracion_crear:'ejecuta',gdv_dashboard:'consulta',gdv_cargar:'ejecuta',gdv_registros:'consulta',miembros_ver:'ninguno',miembros_editar:'ninguno',nuevos:'ninguno',of:'ninguno',config:'ninguno',disc_dashboard:'consulta',disc_cargar:'ejecuta',disc_registros:'consulta',disc_pasos:'ninguno',disc_inscripciones:'ninguno',disc_scope_cursada:'ejecuta',gdv_scope_grupo:'ejecuta',ng_dashboard:'ninguno',ng_cargar:'ejecuta',ng_registros:'ninguno',ng_scope_grupo:'ejecuta',agenda_ver:'ninguno',agenda_crear:'ninguno',equipo_ver:'ninguno',equipo_crear:'ninguno',formularios_ver:'ninguno',formularios_crear:'ninguno'},
   admin_gdv   : {gdv_dashboard:'ejecuta',gdv_cargar:'ejecuta',gdv_registros:'ejecuta',miembros_ver:'ejecuta',miembros_editar:'ejecuta',nuevos:'ejecuta',of:'ninguno',config:'ninguno',disc_dashboard:'ninguno',disc_cargar:'ninguno',disc_registros:'ninguno',disc_pasos:'ninguno',disc_inscripciones:'ninguno',disc_scope_cursada:'ninguno',gdv_scope_grupo:'ninguno',ng_dashboard:'ejecuta',ng_cargar:'ejecuta',ng_registros:'ejecuta',ng_scope_grupo:'ninguno',agenda_ver:'ninguno',agenda_crear:'ninguno',equipo_ver:'ninguno',equipo_crear:'ninguno',formularios_ver:'ninguno',formularios_crear:'ninguno'},
@@ -1206,7 +1273,7 @@ const DEFAULT_PERMISOS={
   disc_n2     : {gdv_dashboard:'ninguno',gdv_cargar:'ninguno',gdv_registros:'ninguno',miembros_ver:'ninguno',miembros_editar:'ninguno',nuevos:'ninguno',of:'ninguno',config:'ninguno',disc_dashboard:'consulta',disc_cargar:'ejecuta',disc_registros:'consulta',disc_pasos:'ninguno',disc_inscripciones:'ninguno',disc_scope_cursada:'ejecuta',gdv_scope_grupo:'ninguno',ng_dashboard:'ninguno',ng_cargar:'ninguno',ng_registros:'ninguno',ng_scope_grupo:'ninguno',agenda_ver:'ninguno',agenda_crear:'ninguno',equipo_ver:'ninguno',equipo_crear:'ninguno',formularios_ver:'ninguno',formularios_crear:'ninguno'},
   disc_n3     : {gdv_dashboard:'ninguno',gdv_cargar:'ninguno',gdv_registros:'ninguno',miembros_ver:'ninguno',miembros_editar:'ninguno',nuevos:'ninguno',of:'ninguno',config:'ninguno',disc_dashboard:'consulta',disc_cargar:'ejecuta',disc_registros:'consulta',disc_pasos:'ninguno',disc_inscripciones:'ninguno',disc_scope_cursada:'ejecuta',gdv_scope_grupo:'ninguno',ng_dashboard:'ninguno',ng_cargar:'ninguno',ng_registros:'ninguno',ng_scope_grupo:'ninguno',agenda_ver:'ninguno',agenda_crear:'ninguno',equipo_ver:'ninguno',equipo_crear:'ninguno',formularios_ver:'ninguno',formularios_crear:'ninguno'},
   // Funciones automáticas del equipo del Área Conexión (se pueden ajustar en Configuración → Permisos)
-  conexion_coord: {nuevos:'ejecuta',nuevos_editar:'ejecuta',nuevos_contactar:'ejecuta',nuevos_gestionar:'ejecuta',nuevos_eliminar:'ninguno',nuevos_mensaje_wa:'ejecuta',nuevos_exportar:'ejecuta',nuevos_ver_privados:'ejecuta',celeb_cargar:'ejecuta',celeb_cerrar:'ejecuta',celeb_historico:'ejecuta',celeb_editar:'ejecuta',celeb_ausencias:'ejecuta',celeb_dashboard:'ejecuta',personas_hitos:'ejecuta'},
+  conexion_coord: {nuevos:'ejecuta',nuevos_editar:'ejecuta',nuevos_contactar:'ejecuta',nuevos_gestionar:'ejecuta',nuevos_eliminar:'ninguno',nuevos_mensaje_wa:'ejecuta',nuevos_exportar:'ejecuta',nuevos_ver_privados:'ejecuta',celeb_cargar:'ejecuta',celeb_cerrar:'ejecuta',celeb_historico:'ejecuta',celeb_editar:'ejecuta',celeb_ausencias:'ejecuta',celeb_dashboard:'ejecuta',personas_hitos:'ejecuta',crono_home_involucrados:'ejecuta',crono_home_orden:'ejecuta',crono_asignar_conexion:'ejecuta'},
   conexion_colab: {nuevos:'ejecuta',nuevos_editar:'ejecuta',nuevos_contactar:'ejecuta',nuevos_gestionar:'ninguno',nuevos_eliminar:'ninguno',nuevos_mensaje_wa:'ninguno',nuevos_exportar:'ninguno',nuevos_ver_privados:'ejecuta',celeb_cargar:'ejecuta',celeb_historico:'ejecuta',celeb_dashboard:'ejecuta'},
   // Funciones automáticas del equipo del Área Tesorería (Finanzas, zzx). Exportar arranca solo para Super Admin.
   tesoreria_coord: {fin_ver:'ejecuta',fin_cargar:'ejecuta',fin_revisar:'ejecuta',fin_editar:'ejecuta',fin_config:'ejecuta',fin_llave:'ejecuta',fin_exportar:'ninguno'},
@@ -1322,6 +1389,15 @@ function permisosCompletarFaltantes(){
   // Nuevos Contactos). Al crearse heredan ese valor, así al publicar NADIE gana ni pierde un
   // acceso que ya tenía. Un valor explícito en DEFAULT_PERMISOS para esa Función tiene prioridad.
   // 'si' = valores del casillero original que alcanzan para heredar "Ejecuta" en el nuevo.
+  // Valor por defecto de un casillero para una Función: DEFAULT_PERMISOS y, para la Función automática
+  // Líder Propósito (su id no es fijo: se reconoce con funcLiderPropositoId), los del Cronograma (zzzzz6).
+  var DEFAULT_LP={crono_home_involucrados:'ejecuta',crono_home_orden:'ejecuta',crono_asignar_adoracion:'ejecuta',crono_orden_editar:'ejecuta'};
+  function permDefaultDe(roleId, key){
+    var d=DEFAULT_PERMISOS[roleId];
+    if(d&&d[key]) return d[key];
+    try{ if(DEFAULT_LP[key]&&typeof funcLiderPropositoId==='function'&&roleId===funcLiderPropositoId()) return DEFAULT_LP[key]; }catch(e){}
+    return null;
+  }
   var HEREDA_DE={
     nuevos_contactar:{de:'nuevos', si:['ejecuta']},
     nuevos_gestionar:{de:'nuevos', si:['ejecuta']},
@@ -1345,8 +1421,8 @@ function permisosCompletarFaltantes(){
   (S.roles||[]).forEach(function(role){
     if(!PERMISOS[role.id]){
       // Rol nuevo sin configuración: inicializar todo en 'ninguno'
-      var emptyPerms={}, defRol=DEFAULT_PERMISOS[role.id]||{};
-      SCREENS.forEach(function(s){ emptyPerms[s.key||s]=defRol[s.key||s]||'ninguno'; });
+      var emptyPerms={};
+      SCREENS.forEach(function(s){ emptyPerms[s.key||s]=permDefaultDe(role.id, s.key||s)||'ninguno'; });
       PERMISOS[role.id]=emptyPerms;
       needsSave=true;
     } else {
@@ -1355,9 +1431,8 @@ function permisosCompletarFaltantes(){
       SCREENS.forEach(function(s){
         var key=s.key||s;
         if(!(key in PERMISOS[role.id])){
-          var def=DEFAULT_PERMISOS[role.id];
-          var valorInicial;
-          if(def&&def[key]) valorInicial=def[key];
+          var valorInicial, defKey=permDefaultDe(role.id, key);
+          if(defKey) valorInicial=defKey;
           else if(HEREDA_DE[key]&&HEREDA_DE[key].si.indexOf(PERMISOS[role.id][HEREDA_DE[key].de])>=0) valorInicial='ejecuta';
           else valorInicial='ninguno';
           PERMISOS[role.id][key]=valorInicial;
@@ -1592,7 +1667,8 @@ function markSynced(){
 // ══════════════════════════════════════════════════════════════════
 var META_KEYS=['gdv_g5','gdv_u5','gdv_modules5','gdv_home_config','gdv_qr_actualizar',
   'of5_alumnos','of5_pagos','of5_encuentros','of5_asist','of5_part','of5_obspart','of5_obspago',
-  'of5_materias','of5_tarea_entregada','of5_tarea_comentario','gdv_permisos'];
+  'of5_materias','of5_tarea_entregada','of5_tarea_comentario','gdv_permisos',
+  'gdv_crono_config'];
 // Claves que se sellan CASILLERO por casillero: {Función:{permiso:nivel}} se aplana a {"Función␟permiso":nivel}
 var META_APLANAR=['gdv_permisos'];
 var META_SEP='\u001f';
@@ -2034,6 +2110,7 @@ async function initStorage(){
   S.oracionMensajes=load(SK.oracionMensajes,[]);
   S.finMovs=load(SK.finMovs,[]); S.finMeses=load(SK.finMeses,[]); S.finLlave=load(SK.finLlave,[]); S.finConfig=load(SK.finConfig,[]); // Finanzas: todo cifrado
   S.homeConfig     =load(SK.homeConfig,     {});
+  cronoCargarLS(); // Cronograma de Celebraciones (zzzzz6)
   await cleanMembers();
   loadPermisos();
   // ── Migrar roles nuevos si no existen ──
@@ -4467,6 +4544,7 @@ const DEFAULT_MODULES = [
   {key:'gdv',        icon:'🏘',  name:'Grupos de Vida',        desc:'Control de asistencia semanal, facilitadores y dashboards de los grupos.',           tag:'Módulo activo', tagClass:'tag-blue',   action:'openGdV', activo:true},
   {key:'ng',         icon:'🌿',  name:'Nuevas Generaciones',   desc:'Gestión de comunidades juveniles, adolescentes, niños y preadolescentes.',            tag:'Módulo activo', tagClass:'tag-green',  action:'openNG', activo:true},
   {key:'disc',       icon:'📖',  name:'Discipulado',           desc:'Seguimiento de niveles de discipulado. Pasos N1, N2 y N3 con asistencia y capítulos.', tag:'Módulo activo', tagClass:'tag-green',  action:'openDiscipulado', activo:true},
+  {key:'adoracion',  icon:'🎵',  name:'Adoración',             desc:'Cronograma de Celebraciones: involucrados de cada actividad, orden de la celebración y ensayos.', tag:'Módulo activo', tagClass:'tag-purple', action:'openAdoracion', activo:false},
   {key:'of',         icon:'👨‍👩‍👧',  name:'Orientación Familiar', desc:'Gestión de alumnos, asistencia, pagos y participación del curso.',                 tag:'Módulo activo', tagClass:'tag-purple', action:'openOF', activo:true},
   {key:'agenda',     icon:'📅',  name:'Agenda Ministerial',   desc:'Calendario de eventos y actividades por Propósito, con recurrencia semanal o mensual.', tag:'Módulo activo', tagClass:'tag-blue', action:'openAgenda', activo:false},
   {key:'equipo',     icon:'🤝',  name:'Trabajo en Equipo',    desc:'Checklists colaborativos para organizar actividades: coordinadores, colaboradores y tareas asignadas.', tag:'Módulo activo', tagClass:'tag-purple', action:'openEquipo', activo:false},
@@ -4511,7 +4589,7 @@ function renderModulesGrid(){
     miembros:canAccessMiembros(), nuevos:canAccessNuevos(), celeb:canAccessCeleb(),
     gdv:canAccessGdV(), ng:canAccessNG(),
     disc:canAccessDisc(), of:canAccessOF(), config:canAccessConfig(),
-    agenda:canAccessAgenda(), equipo:canAccessEquipo(), oracion:canAccessOracion(), formularios:canAccessFormularios(), fin:canAccessFin()
+    agenda:canAccessAgenda(), equipo:canAccessEquipo(), oracion:canAccessOracion(), formularios:canAccessFormularios(), fin:canAccessFin(), adoracion:canAccessAdoracion()
   };
   allMods.forEach(function(mod){
     var tienePermiso=accessMap[mod.key];
@@ -20844,6 +20922,9 @@ function renderHomeCumples(){
     } else {
       var parts=m.fnac.split('-');mes=parseInt(parts[1]);dia=parseInt(parts[2]);anio=parseInt(parts[0]);
     }
+    // Fecha imposible (ej. 00/00/38 o 15/22/08): no se muestra (antes daba "En -9 días" o una fecha corrida).
+    // Se valida contra un año bisiesto para no dejar afuera a quien cumple el 29/02.
+    if(!(mes>=1&&mes<=12&&dia>=1&&dia<=31&&anio>0&&new Date(2000,mes-1,dia).getDate()===dia)) return null;
     // Calculate age this year
     var edadEsteAnio=hoy.getFullYear()-anio;
 
@@ -20864,7 +20945,7 @@ function renderHomeCumples(){
       diff:diff,
       genero:m.genero
     };
-  }).filter(function(m){ return m.diff<=diasCumples; })
+  }).filter(function(m){ return m&&m.diff>=0&&m.diff<=diasCumples; })
     .sort(function(a,b){ return a.diff-b.diff; });
 
   if(!conCumple.length){
@@ -24633,6 +24714,293 @@ function celebRestarDias(fecha,n){ var d=parseLocalDate(fecha); d.setDate(d.getD
 function celebHorarioDef(){ var h=String((S.homeConfig&&S.homeConfig.celebHorarioDef)||''); return /^\d{2}:\d{2}$/.test(h)?h:CELEB_HORA_DEF; }
 
 // ── Permisos ──
+// ════════════════════════════════════════════════════════════
+// CRONOGRAMA DE CELEBRACIONES — Adoración (zzzzz6, subida 1.0 · Cimientos)
+// Ver claude/Traspaso_Cronograma_Celebraciones.md (manda) y claude/Diseno_Cronograma_Celebraciones.md.
+// Todo se guarda como "actividades" (celebración, ensayo, evento) en registros chicos, uno por cosa,
+// con _ts en cada alta y edición; las bajas con tombstone; cada acción deja un evento en el historial
+// (gdv_crono_log, solo se agrega). Documentos propios de Firestore: 'cronograma' y 'cronograma_log'.
+// En esta subida no hay pantallas de uso: el módulo Adoración arranca INACTIVO (solo Super Admin).
+// ════════════════════════════════════════════════════════════
+var CRONO_K={
+  puestos:'gdv_crono_puestos', acts:'gdv_crono_acts', mensaje:'gdv_crono_mensaje', especiales:'gdv_crono_especiales',
+  asig:'gdv_crono_asig', acept:'gdv_crono_acept', pedidos:'gdv_crono_pedidos', momentos:'gdv_crono_momentos',
+  items:'gdv_crono_items', indic:'gdv_crono_indic', repertorio:'gdv_repertorio', log:'gdv_crono_log', config:'gdv_crono_config'
+};
+// Claves con lista de registros (merge por id+_ts + tombstone). El log y la config van aparte.
+var CRONO_LISTAS=['gdv_crono_puestos','gdv_crono_acts','gdv_crono_mensaje','gdv_crono_especiales','gdv_crono_asig',
+  'gdv_crono_acept','gdv_crono_pedidos','gdv_crono_momentos','gdv_crono_items','gdv_crono_indic','gdv_repertorio'];
+var CRONO_CONFIG_DEF={eventosCelebracion:[], ordenHabitual:[], notacion:'ambas'};
+var CRONO_TZ='America/Argentina/Buenos_Aires';
+
+function cronoLeerClave(k, def){ try{ var v=localStorage.getItem(k); return v?JSON.parse(v):def; }catch(e){ return def; } }
+// Carga en memoria (S.crono) lo que hay en el dispositivo. Se llama al iniciar, después de cada descarga
+// de la nube y después de cada guardado del Cronograma.
+function cronoCargarLS(){
+  if(typeof S==='undefined'||!S) return;
+  var c={};
+  Object.keys(CRONO_K).forEach(function(alias){
+    var k=CRONO_K[alias];
+    c[alias]= k===CRONO_K.config ? Object.assign({}, CRONO_CONFIG_DEF, cronoLeerClave(k,{})||{}) : (cronoLeerClave(k,[])||[]);
+  });
+  S.crono=c;
+}
+window.cronoCargarLS=cronoCargarLS;
+function cronoConfig(){ if(!S.crono) cronoCargarLS(); return S.crono.config; }
+
+// Usuario que hace el cambio: se guarda COPIADO (si después lo renombran o lo borran, el historial sigue diciendo quién fue)
+function cronoUsuario(){
+  var u=(typeof currentUser!=='undefined'&&currentUser)?currentUser:null;
+  return u?{userId:u.id, nombre:u.name||'', memberId:(u.memberId!==undefined?u.memberId:null)}:{userId:null, nombre:'(sin sesión)', memberId:null};
+}
+function cronoNuevoId(pref){
+  return (pref||'cr')+'_'+Date.now().toString(36)+'_'+Math.random().toString(36).slice(2,8);
+}
+// Id de una celebración: el MISMO formato que Asistencia Celebraciones (cel_AAAA-MM-DD_HHMM)
+function cronoActIdCeleb(fecha, hora){ return 'cel_'+fecha+'_'+String(hora||'').replace(':',''); }
+// Fecha y hora de Buenos Aires de un epoch (ms): {fecha:'AAAA-MM-DD', hora:'HH:MM', txt:'DD/MM/AA HH:MM'}
+function cronoFechaBA(ms){
+  var p={};
+  new Intl.DateTimeFormat('en-GB',{timeZone:CRONO_TZ,year:'numeric',month:'2-digit',day:'2-digit',hour:'2-digit',minute:'2-digit',hourCycle:'h23'})
+    .formatToParts(new Date(ms)).forEach(function(x){ p[x.type]=x.value; });
+  return {fecha:p.year+'-'+p.month+'-'+p.day, hora:p.hour+':'+p.minute, txt:p.day+'/'+p.month+'/'+String(p.year).slice(2)+' '+p.hour+':'+p.minute};
+}
+function cronoHoyBA(){ return cronoFechaBA(Date.now()).fecha; }
+// Copia "legible" de un registro para el historial (sin los campos de control)
+function cronoResumen(r){
+  if(!r||typeof r!=='object') return r===undefined?null:r;
+  var o={};
+  Object.keys(r).forEach(function(k){ if(['_ts','creadoEn','creadoPor','modEn','modPor'].indexOf(k)===-1) o[k]=r[k]; });
+  return JSON.parse(JSON.stringify(o));
+}
+function cronoArmarLog(ev, base){
+  var ahora=Date.now();
+  var l={ id:cronoNuevoId('lg'), _ts:ahora, en:ahora, por:cronoUsuario(), accion:String((ev&&ev.accion)||base.accion||'cambio') };
+  ['actId','entidad','entidadId','antes','despues','motivo'].forEach(function(k){
+    var v=(ev&&ev[k]!==undefined)?ev[k]:base[k];
+    if(v!==undefined&&v!==null&&v!=='') l[k]=JSON.parse(JSON.stringify(v));
+  });
+  return l;
+}
+
+// Los guardados del Cronograma de ESTE dispositivo van de a uno (si dos se cruzaran, la reversión
+// de uno podría deshacer al otro).
+var _cronoCola=Promise.resolve();
+function cronoEnCola(fn){ var p=_cronoCola.then(function(){ return fn(); }); _cronoCola=p.catch(function(){}); return p; }
+
+// Foto exacta de claves del dispositivo, para revertir si la nube falla
+function cronoFoto(claves){ var f={}; claves.forEach(function(k){ f[k]=localStorage.getItem(k); }); return f; }
+function cronoRestaurarFoto(f){
+  Object.keys(f).forEach(function(k){ if(f[k]===null) localStorage.removeItem(k); else localStorage.setItem(k,f[k]); });
+}
+// Todas las claves del Cronograma en el dispositivo (la sincronización fusiona y sella las dos
+// listas de documentos enteras: si la nube falla, se vuelve a la foto completa)
+function cronoClavesFoto(){
+  var out=[];
+  CRONO_LISTAS.forEach(function(k){ out.push(k,'_tomb_'+k,'_local_ts_'+k,'_local_ts__tomb_'+k); });
+  [CRONO_K.log, CRONO_K.config].forEach(function(k){ out.push(k,'_local_ts_'+k); });
+  out.push('_meta_'+CRONO_K.config);
+  return out;
+}
+// Aplica un cambio local, lo sube con transacción y, si la nube falla, deja el dispositivo y la
+// memoria EXACTAMENTE como estaban. Nunca deja un cambio "a medias".
+async function cronoAplicarYSubir(clave, aplicar){
+  if(window._vngRestaurando) throw new Error('Se está recargando la App por una restauración');
+  var foto=cronoFoto(cronoClavesFoto());
+  var prevMem=S.crono;
+  try{
+    var res=aplicar();
+    if(typeof window.fbCronoSync!=='function') throw new Error('Sin conexión con la nube');
+    await window.fbCronoSync();
+    cronoCargarLS();
+    return res;
+  }catch(e){
+    if(!window._vngRestaurando){ cronoRestaurarFoto(foto); S.crono=prevMem; }
+    throw e;
+  }
+}
+
+// Guarda (alta o edición) UN registro de una clave del Cronograma, con su evento de historial.
+// evento: {accion, actId?, antes?, despues?, motivo?}. Devuelve el registro guardado.
+async function cronoGuardar(clave, registro, evento){
+  if(CRONO_LISTAS.indexOf(clave)===-1) throw new Error('cronoGuardar: clave desconocida '+clave);
+  if(!registro||typeof registro!=='object'||Array.isArray(registro)) throw new Error('cronoGuardar: registro inválido');
+  return cronoEnCola(function(){
+    return cronoAplicarYSubir(clave, function(){
+      var lista=cronoLeerClave(clave,[])||[];
+      var id=(registro.id!==undefined&&registro.id!==null&&registro.id!=='')?String(registro.id):cronoNuevoId('cr');
+      var previo=lista.find(function(x){ return x&&String(x.id)===id; })||null;
+      var tomb=cronoLeerClave('_tomb_'+clave,[])||[];
+      if(!previo&&tomb.some(function(t){ return String(t.id)===id; })) throw new Error('Ese registro ya fue eliminado ('+id+')');
+      var ahora=Date.now(), u=cronoUsuario();
+      var nuevo=Object.assign({}, previo||{}, JSON.parse(JSON.stringify(registro)), {id:id, _ts:ahora, modEn:ahora, modPor:u});
+      nuevo.creadoEn=previo&&previo.creadoEn?previo.creadoEn:ahora;
+      nuevo.creadoPor=previo&&previo.creadoPor?previo.creadoPor:u;
+      var nuevaLista=previo?lista.map(function(x){ return x&&String(x.id)===id?nuevo:x; }):lista.concat([nuevo]);
+      var log=cronoArmarLog(evento,{accion:(previo?'editar':'crear'), entidad:clave, entidadId:id, actId:nuevo.actId,
+        antes:previo?cronoResumen(previo):undefined, despues:cronoResumen(nuevo)});
+      saveK(clave, nuevaLista);
+      saveK(CRONO_K.log, (cronoLeerClave(CRONO_K.log,[])||[]).concat([log]));
+      return nuevo;
+    });
+  });
+}
+// Quita UN registro (tombstone + evento de historial). Devuelve el registro quitado (o null si no estaba).
+async function cronoQuitar(clave, id, evento){
+  if(CRONO_LISTAS.indexOf(clave)===-1) throw new Error('cronoQuitar: clave desconocida '+clave);
+  if(id===undefined||id===null||id==='') throw new Error('cronoQuitar: falta el id');
+  id=String(id);
+  return cronoEnCola(function(){
+    return cronoAplicarYSubir(clave, function(){
+      var lista=cronoLeerClave(clave,[])||[];
+      var previo=lista.find(function(x){ return x&&String(x.id)===id; })||null;
+      window.addTombstone(clave, id);
+      saveK(clave, lista.filter(function(x){ return !(x&&String(x.id)===id); }));
+      var log=cronoArmarLog(evento,{accion:'quitar', entidad:clave, entidadId:id, actId:previo&&previo.actId, antes:cronoResumen(previo)});
+      saveK(CRONO_K.log, (cronoLeerClave(CRONO_K.log,[])||[]).concat([log]));
+      return previo;
+    });
+  });
+}
+// Agrega SOLO un evento al historial (acciones en bloque, o algo que no cambia un registro).
+async function cronoLog(evento){
+  if(!evento||!evento.accion) throw new Error('cronoLog: falta la acción');
+  return cronoEnCola(function(){
+    return cronoAplicarYSubir(CRONO_K.log, function(){
+      var log=cronoArmarLog(evento,{});
+      saveK(CRONO_K.log, (cronoLeerClave(CRONO_K.log,[])||[]).concat([log]));
+      return log;
+    });
+  });
+}
+// Cambia campos de la configuración del módulo (objeto sellado campo por campo, como la Config general).
+async function cronoGuardarConfig(cambios, evento){
+  if(!cambios||typeof cambios!=='object') throw new Error('cronoGuardarConfig: cambios inválidos');
+  return cronoEnCola(function(){
+    return cronoAplicarYSubir(CRONO_K.config, function(){
+      // Se guarda sobre lo que hay en el dispositivo SIN completar con los valores por defecto: así solo
+      // se sellan los campos que cambian y no se pisa lo que otro dispositivo cambió en otro campo.
+      var guardado=cronoLeerClave(CRONO_K.config,{})||{};
+      var antes=Object.assign({}, CRONO_CONFIG_DEF, guardado);
+      var despues=Object.assign({}, guardado, JSON.parse(JSON.stringify(cambios)));
+      saveK(CRONO_K.config, despues);
+      despues=Object.assign({}, CRONO_CONFIG_DEF, despues);
+      var a={}, d={};
+      Object.keys(cambios).forEach(function(k){ a[k]=antes[k]===undefined?null:antes[k]; d[k]=despues[k]; });
+      var log=cronoArmarLog(evento,{accion:'config_cambiar', entidad:CRONO_K.config, antes:a, despues:d});
+      saveK(CRONO_K.log, (cronoLeerClave(CRONO_K.log,[])||[]).concat([log]));
+      return despues;
+    });
+  });
+}
+window.cronoGuardar=cronoGuardar; window.cronoQuitar=cronoQuitar; window.cronoLog=cronoLog;
+window.cronoGuardarConfig=cronoGuardarConfig; window.cronoNuevoId=cronoNuevoId;
+
+// Celebraciones: salen de la Agenda (solo se LEE). Cada fecha de un evento marcado en la configuración del
+// módulo (eventosCelebracion) es una actividad de tipo celebración. Soporta varias por fecha.
+// desde/hasta: 'AAAA-MM-DD'. Devuelve [{actId,tipo,fecha,horario,nombre,eventoId,fechaOcurrencia}] por fecha y hora.
+function cronoFechasCelebraciones(desde, hasta){
+  var ids=(cronoConfig().eventosCelebracion||[]).map(String);
+  if(!ids.length||typeof agendaGetOcurrencias!=='function') return [];
+  var ocs=agendaGetOcurrencias(new Date(desde+'T00:00:00'), new Date(hasta+'T23:59:59'));
+  var vistos={}, out=[];
+  ocs.forEach(function(o){
+    if(ids.indexOf(String(o.id))===-1) return;
+    if(!o.hora){ console.warn('[CRONO] El evento '+o.id+' no tiene hora: no se puede armar la celebración del '+o.fechaOcurrencia); return; }
+    var actId=cronoActIdCeleb(o.fechaOcurrencia, o.hora);
+    if(vistos[actId]) return; vistos[actId]=1;
+    out.push({actId:actId, tipo:'celebracion', fecha:o.fechaOcurrencia, horario:o.hora, nombre:o.titulo||'',
+      eventoId:o.id, fechaOcurrencia:o.fechaOcurrencia});
+  });
+  return out.sort(function(a,b){ return a.fecha.localeCompare(b.fecha)||a.horario.localeCompare(b.horario); });
+}
+// Las próximas n celebraciones desde hoy (hora de Buenos Aires), mirando hasta 6 meses adelante
+function cronoProximasCelebraciones(n){
+  var hoy=cronoHoyBA(), h=parseLocalDate(hoy); h.setMonth(h.getMonth()+6);
+  return cronoFechasCelebraciones(hoy, dateToStr(h)).slice(0, n||4);
+}
+
+// ── Permisos (todo por la matriz; Super Admin siempre) ──
+function canCronoConfig(){ return isSuperAdmin()||canEjecutar('crono_config'); }
+function canAccessAdoracion(){
+  if(isSuperAdmin()) return true;
+  return ['crono_home_involucrados','crono_home_orden','crono_asignar_adoracion','crono_asignar_conexion','crono_asignar_pastoral',
+    'crono_asignar_compa','crono_orden_editar','crono_config','crono_editar_cerrada'].some(function(k){ return canScreen(k); });
+}
+
+// ── Pantalla (1.0: en construcción + configuración mínima, solo para verificar los cimientos) ──
+function cronoEsc(s){ return String(s===undefined||s===null?'':s).replace(/[&<>"']/g,function(c){ return {'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]; }); }
+function openAdoracion(){
+  if(!canAccessAdoracion()){ alert('No tenés acceso a Adoración.'); return; }
+  cronoCargarLS();
+  document.getElementById('screen-home').classList.add('hidden');
+  document.getElementById('screen-app').classList.add('show');
+  document.getElementById('app-topbar-title').textContent='🎵 Adoración';
+  document.getElementById('app-topbar-user').textContent=currentUser.name;
+  document.getElementById('app-content').innerHTML='<div class="gdv-app" id="crono-content"></div>';
+  cronoRenderInicio();
+}
+function cronoRespNombre(p){
+  if(!p) return '—';
+  if(p.respTipo==='proposito'){ var m=(S.ministerios||[]).find(function(x){ return String(x.id)===String(p.respId); }); return m?('Propósito '+m.nombre):'⚠️ Propósito no encontrado'; }
+  var a=(S.areasServicio||[]).find(function(x){ return String(x.id)===String(p.respId); });
+  return a?('Área '+a.nombre):'⚠️ Área no encontrada';
+}
+function cronoRenderInicio(){
+  var el=document.getElementById('crono-content'); if(!el) return;
+  var cfg=cronoConfig(), puedeCfg=canCronoConfig();
+  var card='background:#fff;border-radius:12px;padding:14px 16px;margin-bottom:12px;box-shadow:0 2px 10px rgba(0,0,0,0.08)';
+  var h='<div style="'+card+';background:#FFFBEB;border:1px solid #FCD34D;color:#92400E;font-size:13px">'
+    +'🚧 <b>Cronograma de Celebraciones en construcción</b> (subida 1.0 · Cimientos). Todavía no hay pantallas de uso: '
+    +'acá se configura qué eventos de la Agenda son celebraciones y se controlan las tareas de los involucrados.</div>';
+  // Celebraciones (eventos habituales de la Agenda)
+  var habituales=(S.eventos||[]).filter(function(e){ return e&&e.estado!=='Cancelado'&&e.tipoActividad==='habitual'; })
+    .sort(function(a,b){ return String(a.titulo||'').localeCompare(String(b.titulo||'')); });
+  var marcados=(cfg.eventosCelebracion||[]).map(String);
+  h+='<div style="'+card+'"><div style="font-weight:700;color:#1F4E79;margin-bottom:6px">⛪ Qué eventos de la Agenda son celebraciones</div>'
+    +'<div style="font-size:12px;color:#6B7280;margin-bottom:8px">Cada fecha de un evento marcado es una celebración del Cronograma (con el mismo id que Asistencia Celebraciones). La Agenda no se modifica.</div>';
+  if(!habituales.length) h+='<div style="font-size:13px;color:#6B7280">No hay eventos habituales en la Agenda.</div>';
+  habituales.forEach(function(e){
+    h+='<label style="display:flex;align-items:center;gap:8px;padding:4px 0;font-size:13px">'
+      +'<input type="checkbox" class="crono-cfg-ev" value="'+cronoEsc(e.id)+'"'+(marcados.indexOf(String(e.id))>=0?' checked':'')+(puedeCfg?'':' disabled')+'>'
+      +'<span><b>'+cronoEsc(e.titulo)+'</b>'+(e.hora?' · 🕐 '+cronoEsc(e.hora):' · ⚠️ sin hora')+(e.estado==='Inactivo'?' · ⏸ pausado':'')+'</span></label>';
+  });
+  marcados.filter(function(id){ return !habituales.some(function(e){ return String(e.id)===id; }); }).forEach(function(id){
+    h+='<div style="font-size:12px;color:#B91C1C">⚠️ Evento '+cronoEsc(id)+' marcado como celebración pero ya no está en la Agenda (no se borra solo).</div>';
+  });
+  if(puedeCfg&&habituales.length) h+='<button class="btn btn-primary btn-sm" style="margin-top:8px" onclick="cronoGuardarCelebracionesUI(this)">💾 Guardar</button>';
+  var prox=cronoProximasCelebraciones(4);
+  h+='<div style="margin-top:12px;font-size:13px;font-weight:600;color:#374151">Próximas celebraciones</div>';
+  h+=prox.length?prox.map(function(c){ return '<div style="font-size:13px;padding:2px 0">'+cronoEsc(celebFechaTxt(c.fecha))+' · '+cronoEsc(c.horario)+' · '+cronoEsc(c.nombre)+' <span style="color:#9CA3AF;font-size:11px">'+cronoEsc(c.actId)+'</span></div>'; }).join('')
+    :'<div style="font-size:13px;color:#6B7280">Ninguna (marcá arriba el evento de la celebración).</div>';
+  h+='</div>';
+  // Catálogo de puestos (solo lectura en la 1.0)
+  var ps=(S.crono.puestos||[]).slice().sort(function(a,b){ return (Number(a.orden)||0)-(Number(b.orden)||0); });
+  h+='<div style="'+card+'"><div style="font-weight:700;color:#1F4E79;margin-bottom:6px">🎚 Involucrados por Tareas ('+ps.length+')</div>';
+  if(!ps.length) h+='<div style="font-size:13px;color:#6B7280">Todavía no se cargaron las tareas.</div>';
+  else h+='<div style="overflow-x:auto"><table style="width:100%;border-collapse:collapse;font-size:13px"><thead><tr style="text-align:left;color:#6B7280">'
+    +'<th style="padding:4px 6px">#</th><th style="padding:4px 6px">Tarea</th><th style="padding:4px 6px">Responsable</th><th style="padding:4px 6px">Personas</th><th style="padding:4px 6px">Obligatorio</th><th style="padding:4px 6px">Plantillas</th><th style="padding:4px 6px">Estado</th></tr></thead><tbody>'
+    +ps.map(function(p){ return '<tr style="border-top:1px solid #E5E7EB"><td style="padding:4px 6px">'+cronoEsc(p.orden)+'</td><td style="padding:4px 6px"><b>'+cronoEsc(p.nombre)+'</b>'+(p.llevaTitulo?' · con título':'')+'</td><td style="padding:4px 6px">'+cronoEsc(cronoRespNombre(p))+'</td><td style="padding:4px 6px">'+(p.cantidad==='varias'?'varias':'1')+'</td><td style="padding:4px 6px">'+(p.obligatorio?'Sí':'No')+'</td><td style="padding:4px 6px">'+cronoEsc((p.plantillas||[]).join(', '))+'</td><td style="padding:4px 6px">'+(p.activo===false?'Inactivo':'Activo')+'</td></tr>'; }).join('')
+    +'</tbody></table></div>';
+  h+='</div>';
+  el.innerHTML=h;
+}
+async function cronoGuardarCelebracionesUI(btn){
+  if(!canCronoConfig()){ alert('No tenés permiso para configurar el módulo.'); return; }
+  var ids=[].slice.call(document.querySelectorAll('.crono-cfg-ev')).filter(function(c){ return c.checked; }).map(function(c){
+    var ev=(S.eventos||[]).find(function(e){ return String(e.id)===c.value; }); return ev?ev.id:c.value;
+  });
+  if(btn) btn.disabled=true;
+  try{
+    await cronoGuardarConfig({eventosCelebracion:ids},{accion:'config_celebraciones'});
+    if(typeof showToast==='function') showToast('✅ Celebraciones guardadas','#16A34A');
+  }catch(e){
+    console.error('cronoGuardarCelebracionesUI', e);
+    alert('No se pudo guardar en la nube. No se cambió nada. Verificá tu conexión e intentá de nuevo.');
+  }
+  cronoRenderInicio();
+}
+
 function canCelebCargar(){    return isSuperAdmin()||canEjecutar('celeb_cargar'); }
 function canCelebEditar(){    return isSuperAdmin()||canEjecutar('celeb_editar'); }
 function canCelebCerrar(){    return isSuperAdmin()||canEjecutar('celeb_cerrar'); }

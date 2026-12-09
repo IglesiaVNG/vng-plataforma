@@ -351,6 +351,7 @@ window.markFieldError = function(el, msg){
       <button class="btn btn-sm" onclick="doLogout()">Salir</button>
     </div>
     <!-- PRÓXIMOS CUMPLEAÑOS -->
+    <div id="home-crono-wrap"></div>
     <div id="home-cumple-wrap" style="margin-bottom:1.25rem"></div>
     <!-- PRÓXIMOS EVENTOS ESPECIALES -->
     <div id="home-eventos-wrap" style="margin-bottom:1.25rem"></div>
@@ -799,7 +800,9 @@ function cronoFusionarDesdeNube(docName, cloud){
 }
 // Sincronización LIVIANA del Cronograma: solo sus dos documentos (no toda la base), en UNA transacción
 // (leer + fusionar + escribir). La usan cronoGuardar / cronoQuitar / cronoLog. Lanza error si falla.
-window.fbCronoSync = async function(){
+// validar (opcional, zzzzz7): función que recibe lo que hay en la NUBE ({cronograma:{...}, cronograma_log:{...}})
+// ANTES de fusionar, y lanza un error si el cambio ya no corresponde (ej. un pedido que otro ya resolvió).
+window.fbCronoSync = async function(validar){
   const DOCS=['cronograma','cronograma_log'];
   const refs=DOCS.map(function(d){ return doc(db, VNG_COL, d); });
   try{
@@ -810,6 +813,10 @@ window.fbCronoSync = async function(){
         const c=sn.exists()?sn.data():{};
         if(Number(c._restore_epoch||0) > Number(localStorage.getItem('_vng_restore_epoch')||0)) throw new Error('VNG_RESTAURADO:'+c._restore_epoch);
       });
+      if(typeof validar==='function'){
+        const nubeDocs={}; DOCS.forEach(function(d,i){ nubeDocs[d]=snaps[i].exists()?snaps[i].data():{}; });
+        validar(nubeDocs);
+      }
       DOCS.forEach(function(d,i){ cronoFusionarDesdeNube(d, snaps[i].exists()?snaps[i].data():{}); });
       const ts=Date.now();
       DOCS.forEach(function(d,i){
@@ -827,6 +834,21 @@ window.fbCronoSync = async function(){
     throw e;
   }
   return true;
+};
+// Escucha en vivo del documento 'cronograma' mientras una pantalla del Cronograma está abierta (zzzzz7).
+// Lo que guardan los demás aparece a los pocos segundos. Devuelve la función para cortar.
+window.fbCronoEscuchar = function(onCambio){
+  return onSnapshot(doc(db, VNG_COL, 'cronograma'), function(snap){
+    try{
+      if(!snap.exists()) return;
+      if(window._cronoOcupado) return; // hay un guardado en curso: su propia sincronización trae lo nuevo
+      const c=snap.data();
+      if(Number(c._restore_epoch||0) > Number(localStorage.getItem('_vng_restore_epoch')||0)) return;
+      cronoFusionarDesdeNube('cronograma', c);
+      if(typeof window.cronoCargarLS==='function') window.cronoCargarLS();
+      if(typeof onCambio==='function') onCambio(snap.metadata&&snap.metadata.hasPendingWrites);
+    }catch(e){ console.warn('fbCronoEscuchar:', e); }
+  }, function(err){ console.warn('fbCronoEscuchar error:', err); });
 };
 
 // Alias para compatibilidad con código existente
@@ -1028,7 +1050,7 @@ console.log('Firebase: initialized OK');
 // IMPORTANTE: cambiar este valor cada vez que se publique una versión nueva del archivo
 // (alcanza con la fecha; si se publica más de una vez el mismo día, agregar una letra/número).
 // Sin este cambio, la app no se da cuenta de que hay una versión más nueva dando vueltas.
-const APP_VERSION = '2026-08-24-zzzzz6';
+const APP_VERSION = '2026-08-24-zzzzz7';
 window._vngUpdating = false;
 async function fbCheckVersion(){
   try{
@@ -1342,14 +1364,27 @@ async function cleanMembers(){
     });
     if(recChanged){
       r.asistencia=newAtt;
+      // zzzzz7: con _ts nuevo la corrección gana en la fusión con la nube (antes, con el mismo _ts,
+      // la descarga traía de vuelta el ID viejo y el arreglo se repetía en cada carga)
+      r._ts=Date.now();
       discChanged=true;
     }
   });
-  if(discChanged) await saveK(SK.discRecords, S.discRecords);
+  if(discChanged){
+    await saveK(SK.discRecords, S.discRecords);
+    // La corrección se sube sola una vez, sin bloquear el arranque (fbUpload fusiona con la nube)
+    window._discFixSubir=true;
+    setTimeout(function(){
+      if(!window._discFixSubir||typeof window.fbUpload!=='function') return;
+      window.fbUpload(true).then(function(){ window._discFixSubir=false; console.log('discRecords fix: corrección guardada en la nube'); })
+        .catch(function(e){ console.warn('discRecords fix: no se pudo subir (se reintenta en la próxima carga)', e); });
+    }, 15000);
+  }
 
   // Same fix for discPasos.miembros arrays
   let pasosChanged=false;
   (S.discPasos||[]).forEach(paso=>{
+    if(!paso||!Array.isArray(paso.miembros)) return;
     const fixedMiembros=paso.miembros.map(oldId=>{
       if(S.members.some(m=>m.id===oldId)) return oldId;
       return oldId; // keep, can't resolve without name
@@ -4607,6 +4642,7 @@ function renderModulesGrid(){
   }).join('');
   // Render upcoming birthdays and events
   setTimeout(renderHomeCumples, 50);
+  setTimeout(function(){ if(typeof renderHomeCronoMisTareas==='function') renderHomeCronoMisTareas(); }, 50);
   setTimeout(function(){ if(typeof celebAutoCerrarYAvisar==='function') celebAutoCerrarYAvisar(); }, 3000);
   setTimeout(renderHomeEventosEspeciales, 50);
   setTimeout(renderHomeActividadesGrupos, 50);
@@ -7105,6 +7141,7 @@ async function cfgSaveHomeConfig(){
   }
   showToast('✅ Configuración guardada','#16A34A');
   if(typeof renderHomeCumples==='function') renderHomeCumples();
+  if(typeof renderHomeCronoMisTareas==='function') renderHomeCronoMisTareas();
   if(typeof renderHomeEventosEspeciales==='function') renderHomeEventosEspeciales();
   if(typeof renderHomeActividadesGrupos==='function') renderHomeActividadesGrupos();
 }
@@ -24730,7 +24767,7 @@ var CRONO_K={
 // Claves con lista de registros (merge por id+_ts + tombstone). El log y la config van aparte.
 var CRONO_LISTAS=['gdv_crono_puestos','gdv_crono_acts','gdv_crono_mensaje','gdv_crono_especiales','gdv_crono_asig',
   'gdv_crono_acept','gdv_crono_pedidos','gdv_crono_momentos','gdv_crono_items','gdv_crono_indic','gdv_repertorio'];
-var CRONO_CONFIG_DEF={eventosCelebracion:[], ordenHabitual:[], notacion:'ambas'};
+var CRONO_CONFIG_DEF={eventosCelebracion:[], eventosActividad:[], ordenHabitual:[], notacion:'ambas', propositoAdoracionId:null};
 var CRONO_TZ='America/Argentina/Buenos_Aires';
 
 function cronoLeerClave(k, def){ try{ var v=localStorage.getItem(k); return v?JSON.parse(v):def; }catch(e){ return def; } }
@@ -24776,7 +24813,7 @@ function cronoResumen(r){
 function cronoArmarLog(ev, base){
   var ahora=Date.now();
   var l={ id:cronoNuevoId('lg'), _ts:ahora, en:ahora, por:cronoUsuario(), accion:String((ev&&ev.accion)||base.accion||'cambio') };
-  ['actId','entidad','entidadId','antes','despues','motivo'].forEach(function(k){
+  ['actId','entidad','entidadId','antes','despues','motivo','sub'].forEach(function(k){
     var v=(ev&&ev[k]!==undefined)?ev[k]:base[k];
     if(v!==undefined&&v!==null&&v!=='') l[k]=JSON.parse(JSON.stringify(v));
   });
@@ -24804,19 +24841,23 @@ function cronoClavesFoto(){
 }
 // Aplica un cambio local, lo sube con transacción y, si la nube falla, deja el dispositivo y la
 // memoria EXACTAMENTE como estaban. Nunca deja un cambio "a medias".
-async function cronoAplicarYSubir(clave, aplicar){
+// validarNube (opcional, zzzzz7): control contra lo que hay en la nube, dentro de la transacción.
+async function cronoAplicarYSubir(clave, aplicar, validarNube){
   if(window._vngRestaurando) throw new Error('Se está recargando la App por una restauración');
   var foto=cronoFoto(cronoClavesFoto());
   var prevMem=S.crono;
+  window._cronoOcupado=(window._cronoOcupado||0)+1;
   try{
     var res=aplicar();
     if(typeof window.fbCronoSync!=='function') throw new Error('Sin conexión con la nube');
-    await window.fbCronoSync();
+    await window.fbCronoSync(validarNube);
     cronoCargarLS();
     return res;
   }catch(e){
     if(!window._vngRestaurando){ cronoRestaurarFoto(foto); S.crono=prevMem; }
     throw e;
+  }finally{
+    window._cronoOcupado=Math.max(0,(window._cronoOcupado||1)-1);
   }
 }
 
@@ -24893,8 +24934,52 @@ async function cronoGuardarConfig(cambios, evento){
     });
   });
 }
+// Varios cambios del Cronograma como UNA sola operación, todo o nada (zzzzz7). Ej.: resolver un pedido con cambio
+// = pedido resuelto + asignación anterior reemplazada + asignación nueva.
+// ops: [{clave, registro}] (alta o edición: se fusiona con lo que había) o [{clave, quitar:id}] (tombstone).
+// eventos: un evento de historial por acción del usuario. opts.antes(): control local justo antes de aplicar
+// (ej. cierre); opts.validarNube(docs): control contra la nube dentro de la transacción.
+async function cronoLote(ops, eventos, opts){
+  opts=opts||{};
+  if(!Array.isArray(ops)||!ops.length) throw new Error('cronoLote: sin cambios');
+  ops.forEach(function(op){
+    if(!op||CRONO_LISTAS.indexOf(op.clave)===-1) throw new Error('cronoLote: clave desconocida '+(op&&op.clave));
+    if(op.quitar===undefined&&(!op.registro||typeof op.registro!=='object'||Array.isArray(op.registro))) throw new Error('cronoLote: registro inválido');
+  });
+  return cronoEnCola(function(){
+    return cronoAplicarYSubir('lote', function(){
+      if(typeof opts.antes==='function') opts.antes();
+      var ahora=Date.now(), u=cronoUsuario(), cache={}, res=[];
+      function lista(k){ if(!cache[k]) cache[k]=cronoLeerClave(k,[])||[]; return cache[k]; }
+      ops.forEach(function(op){
+        var k=op.clave;
+        if(op.quitar!==undefined){
+          var qid=String(op.quitar);
+          var prev=lista(k).find(function(x){ return x&&String(x.id)===qid; })||null;
+          window.addTombstone(k, qid);
+          cache[k]=lista(k).filter(function(x){ return !(x&&String(x.id)===qid); });
+          res.push(prev); return;
+        }
+        var reg=op.registro;
+        var id=(reg.id!==undefined&&reg.id!==null&&reg.id!=='')?String(reg.id):cronoNuevoId('cr');
+        var previo=lista(k).find(function(x){ return x&&String(x.id)===id; })||null;
+        var tomb=cronoLeerClave('_tomb_'+k,[])||[];
+        if(!previo&&tomb.some(function(t){ return String(t.id)===id; })) throw new Error('Ese registro ya fue eliminado ('+id+')');
+        var nuevo=Object.assign({}, previo||{}, JSON.parse(JSON.stringify(reg)), {id:id, _ts:ahora, modEn:ahora, modPor:u});
+        nuevo.creadoEn=previo&&previo.creadoEn?previo.creadoEn:ahora;
+        nuevo.creadoPor=previo&&previo.creadoPor?previo.creadoPor:u;
+        cache[k]=previo?lista(k).map(function(x){ return x&&String(x.id)===id?nuevo:x; }):lista(k).concat([nuevo]);
+        res.push(nuevo);
+      });
+      Object.keys(cache).forEach(function(k){ saveK(k, cache[k]); });
+      var logs=(eventos||[]).map(function(ev){ return cronoArmarLog(ev,{accion:'cambio'}); });
+      if(logs.length) saveK(CRONO_K.log, (cronoLeerClave(CRONO_K.log,[])||[]).concat(logs));
+      return res;
+    }, opts.validarNube);
+  });
+}
 window.cronoGuardar=cronoGuardar; window.cronoQuitar=cronoQuitar; window.cronoLog=cronoLog;
-window.cronoGuardarConfig=cronoGuardarConfig; window.cronoNuevoId=cronoNuevoId;
+window.cronoGuardarConfig=cronoGuardarConfig; window.cronoNuevoId=cronoNuevoId; window.cronoLote=cronoLote;
 
 // Celebraciones: salen de la Agenda (solo se LEE). Cada fecha de un evento marcado en la configuración del
 // módulo (eventosCelebracion) es una actividad de tipo celebración. Soporta varias por fecha.
@@ -24922,14 +25007,351 @@ function cronoProximasCelebraciones(n){
 
 // ── Permisos (todo por la matriz; Super Admin siempre) ──
 function canCronoConfig(){ return isSuperAdmin()||canEjecutar('crono_config'); }
+// Alta de Eventos (zzzzz7): quien configura el módulo y quien asigna las tareas de Adoración (Líder Propósito)
+function canCronoAltaEventos(){ return canCronoConfig()||canEjecutar('crono_asignar_adoracion'); }
+function cronoPuedeEditarCerrada(){ return isSuperAdmin()||canEjecutar('crono_editar_cerrada'); }
 function canAccessAdoracion(){
   if(isSuperAdmin()) return true;
-  return ['crono_home_involucrados','crono_home_orden','crono_asignar_adoracion','crono_asignar_conexion','crono_asignar_pastoral',
-    'crono_asignar_compa','crono_orden_editar','crono_config','crono_editar_cerrada'].some(function(k){ return canScreen(k); });
+  if(['crono_home_involucrados','crono_home_orden','crono_asignar_adoracion','crono_asignar_conexion','crono_asignar_pastoral',
+    'crono_asignar_compa','crono_orden_editar','crono_config','crono_editar_cerrada'].some(function(k){ return canScreen(k); })) return true;
+  // 1.1: el equipo de Adoración ve lo suyo en solo lectura (Traspaso, sección 4: "Vista de su área")
+  return cronoSoyDelEquipoAdoracion();
+}
+function cronoModuloActivo(){
+  try{ var m=getModulesConfig().find(function(x){ return x.key==='adoracion'; }); return !!(m&&m.activo!==false); }catch(e){ return false; }
 }
 
-// ── Pantalla (1.0: en construcción + configuración mínima, solo para verificar los cimientos) ──
+// ── Personas, Propósitos y Áreas ──
+function cronoMismoId(a,b){ return a!==null&&a!==undefined&&a!==''&&b!==null&&b!==undefined&&b!==''&&String(a)===String(b); }
+function cronoUniq(arr){ var v={}, out=[]; (arr||[]).forEach(function(x){ if(x===null||x===undefined||x==='') return; var k=String(x); if(!v[k]){ v[k]=1; out.push(x); } }); return out; }
+function cronoMiembro(id){ return (S.members||[]).find(function(m){ return m&&cronoMismoId(m.id,id); })||null; }
+function cronoMiMemberId(){
+  try{ var m=(typeof getLinkedMember==='function')?getLinkedMember():null; if(m) return m.id; }catch(e){}
+  return (typeof currentUser!=='undefined'&&currentUser&&currentUser.memberId!==undefined&&currentUser.memberId!==null&&currentUser.memberId!=='')?currentUser.memberId:null;
+}
+function cronoPersonaInactiva(id){ var m=cronoMiembro(id); return !m||m.estado==='Baja'||m.condicion==='Historico'; }
+function cronoProposito(id){ return (S.ministerios||[]).find(function(x){ return x&&cronoMismoId(x.id,id); })||null; }
+function cronoArea(id){ return (S.areasServicio||[]).find(function(x){ return x&&cronoMismoId(x.id,id); })||null; }
+function cronoPropositoDeTarea(p){
+  if(!p) return null;
+  if(p.respTipo==='proposito') return p.respId;
+  var a=cronoArea(p.respId); return a?a.propositoId:null;
+}
+// Propósito del módulo Adoración: el elegido en la configuración o, si no hay, el que se llama "Adoración"
+function cronoPropAdoracionId(){
+  var cfg=cronoConfig();
+  if(cfg.propositoAdoracionId!==undefined&&cfg.propositoAdoracionId!==null&&cfg.propositoAdoracionId!==''&&cronoProposito(cfg.propositoAdoracionId)) return cfg.propositoAdoracionId;
+  var p=(S.ministerios||[]).find(function(x){ return x&&normName(x.nombre).indexOf('adoracion')===0; });
+  return p?p.id:null;
+}
+function cronoTareaEsAdoracion(p){ var a=cronoPropAdoracionId(); return a!==null&&cronoMismoId(cronoPropositoDeTarea(p),a); }
+function cronoTareasOrdenadas(){ return (S.crono.puestos||[]).filter(Boolean).slice().sort(function(a,b){ return (Number(a.orden)||0)-(Number(b.orden)||0); }); }
+function cronoTarea(id){ return (S.crono.puestos||[]).find(function(p){ return p&&cronoMismoId(p.id,id); })||null; }
+// Tareas que se ven en Adoración: solo las de su Propósito (Conexión y las pastorales llegan en sus etapas)
+function cronoTareasAdoracion(actId){
+  return cronoTareasOrdenadas().filter(function(p){
+    if(!cronoTareaEsAdoracion(p)) return false;
+    var enPlantilla=(p.plantillas||[]).indexOf('celebracion')>=0&&p.activo!==false;
+    // una tarea inactiva (o fuera de la plantilla) se sigue viendo en las actividades donde tiene gente
+    return enPlantilla||(actId&&cronoAsigsAct(actId).some(function(a){ return cronoMismoId(a.puestoId,p.id); }));
+  });
+}
+function cronoRespNombre(p){
+  if(!p) return '—';
+  if(p.respTipo==='proposito'){ var m=cronoProposito(p.respId); return m?('Propósito '+m.nombre):'⚠️ Propósito no encontrado'; }
+  var a=cronoArea(p.respId);
+  return a?('Área '+a.nombre):'⚠️ Área no encontrada';
+}
+function cronoEquipoArea(a){ return (a&&a.equipo||[]).map(function(e){ return e&&e.personaId; }); }
+function cronoEquipoProposito(pid){
+  var ids=[].concat((cronoProposito(pid)||{}).liderIds||[]);
+  (S.areasServicio||[]).forEach(function(a){ if(a&&cronoMismoId(a.propositoId,pid)&&a.estado!=='Inactivo') ids=ids.concat(cronoEquipoArea(a)); });
+  return cronoUniq(ids);
+}
+function cronoEquipoTarea(p){
+  if(!p) return [];
+  if(p.respTipo==='area') return cronoUniq(cronoEquipoArea(cronoArea(p.respId)));
+  return cronoEquipoProposito(p.respId);
+}
+function cronoSoyDelEquipoAdoracion(){
+  try{
+    if(!S.crono) cronoCargarLS();
+    var me=cronoMiMemberId(), pid=cronoPropAdoracionId();
+    if(me===null||pid===null) return false;
+    return cronoEquipoProposito(pid).some(function(id){ return cronoMismoId(id,me); });
+  }catch(e){ return false; }
+}
+// ¿El permiso llega por alguna Función que NO sea la indicada? (Líder Propósito asigna solo en el Propósito que lidera;
+// si otra Función da el mismo casillero, vale para todo el módulo)
+function cronoPermPorOtraFuncion(screen, excluirId){
+  if(typeof PERMISOS==='undefined'||!PERMISOS) return false;
+  var ids=[]; try{ var rc=rolCuenta(); if(rc) ids.push(rc); }catch(e){}
+  try{ (userRoles()||[]).forEach(function(r){ ids.push(r); }); }catch(e){}
+  return ids.some(function(r){ return !cronoMismoId(r,excluirId)&&PERMISOS[r]&&PERMISOS[r][screen]==='ejecuta'; });
+}
+function cronoLideraProposito(pid){
+  var me=cronoMiMemberId(), p=cronoProposito(pid);
+  return me!==null&&!!p&&(p.liderIds||[]).some(function(x){ return cronoMismoId(x,me); });
+}
+function cronoPuedeAsignarTarea(p){
+  if(!p) return false;
+  if(isSuperAdmin()) return true;
+  if(!cronoTareaEsAdoracion(p)) return false; // 1.1: solo Adoración
+  if(!canEjecutar('crono_asignar_adoracion')) return false;
+  var lp=(typeof funcLiderPropositoId==='function')?funcLiderPropositoId():null;
+  if(cronoPermPorOtraFuncion('crono_asignar_adoracion', lp)) return true;
+  return cronoLideraProposito(cronoPropositoDeTarea(p));
+}
+function cronoPuedeAsignarAlgo(){ return isSuperAdmin()||cronoTareasOrdenadas().some(cronoPuedeAsignarTarea); }
+function cronoSoyDelEquipoDeTarea(p){ var me=cronoMiMemberId(); return me!==null&&cronoEquipoTarea(p).some(function(id){ return cronoMismoId(id,me); }); }
+
+// ── Actividades (celebraciones y otros eventos de la Agenda elegidos en "Alta de Eventos") ──
+function cronoActIdEvento(eventoId, fecha){ return 'ev_'+eventoId+'_'+fecha; }
+function cronoFechasActividades(desde, hasta){
+  var cfg=cronoConfig(), out=cronoFechasCelebraciones(desde, hasta);
+  var celIds=(cfg.eventosCelebracion||[]).map(String);
+  var ids=(cfg.eventosActividad||[]).map(String).filter(function(id){ return celIds.indexOf(id)===-1; });
+  if(ids.length&&typeof agendaGetOcurrencias==='function'){
+    var vistos={};
+    agendaGetOcurrencias(new Date(desde+'T00:00:00'), new Date(hasta+'T23:59:59')).forEach(function(o){
+      if(ids.indexOf(String(o.id))===-1) return;
+      var actId=cronoActIdEvento(o.id, o.fechaOcurrencia);
+      if(vistos[actId]) return; vistos[actId]=1;
+      out.push({actId:actId, tipo:'evento', fecha:o.fechaOcurrencia, horario:o.hora||'', nombre:o.titulo||'', eventoId:o.id, fechaOcurrencia:o.fechaOcurrencia});
+    });
+  }
+  return out.sort(function(a,b){ return a.fecha.localeCompare(b.fecha)||String(a.horario).localeCompare(String(b.horario)); });
+}
+// Próximos n encuentros desde hoy (hora de Buenos Aires): ventana que corre sola, sin cortes de semana ni de mes
+function cronoProximasActividades(n){
+  var hoy=cronoHoyBA(), h=parseLocalDate(hoy); h.setMonth(h.getMonth()+6);
+  return cronoFechasActividades(hoy, dateToStr(h)).slice(0, n||4);
+}
+// Rango de "Semana" (lunes a domingo) o "Mes", corrido offset semanas/meses desde hoy
+function cronoRangoVista(vista, offset){
+  var h=parseLocalDate(cronoHoyBA()), d, f;
+  if(vista==='semana'){
+    d=new Date(h); d.setDate(d.getDate()-((d.getDay()+6)%7)+7*(offset||0));
+    f=new Date(d); f.setDate(f.getDate()+6);
+    return {desde:dateToStr(d), hasta:dateToStr(f), titulo:'Semana del '+fmtAA(dateToStr(d))+' al '+fmtAA(dateToStr(f))};
+  }
+  d=new Date(h.getFullYear(), h.getMonth()+(offset||0), 1); f=new Date(d.getFullYear(), d.getMonth()+1, 0);
+  var meses=['Enero','Febrero','Marzo','Abril','Mayo','Junio','Julio','Agosto','Septiembre','Octubre','Noviembre','Diciembre'];
+  return {desde:dateToStr(d), hasta:dateToStr(f), titulo:meses[d.getMonth()]+' '+d.getFullYear()};
+}
+// Datos de una actividad a partir de su id (para Mis tareas, si no hay registro guardado)
+function cronoActDesdeId(actId){
+  var s=String(actId||''), m=s.match(/^cel_(\d{4}-\d{2}-\d{2})_(\d{2})(\d{2})$/);
+  if(m) return {actId:s, tipo:'celebracion', fecha:m[1], horario:m[2]+':'+m[3], nombre:''};
+  m=s.match(/^ev_(.+)_(\d{4}-\d{2}-\d{2})$/);
+  if(m) return {actId:s, tipo:'evento', fecha:m[2], horario:'', nombre:'', eventoId:m[1]};
+  return {actId:s, tipo:'', fecha:'', horario:'', nombre:''};
+}
+function cronoActInfo(actId){
+  var r=(S.crono.acts||[]).find(function(a){ return a&&a.id===actId; });
+  var base=cronoActDesdeId(actId);
+  if(!r) return base;
+  return {actId:actId, tipo:r.tipo||base.tipo, fecha:r.fecha||base.fecha, horario:r.horario||base.horario, nombre:r.nombre||'', eventoId:r.eventoId};
+}
+function cronoActTitulo(act){ return (act.fecha?celebFechaTxt(act.fecha):'')+(act.horario?' · '+act.horario:'')+(act.nombre?' · '+act.nombre:''); }
+
+// ── Cierre: se edita hasta el día de la actividad inclusive (hora de Buenos Aires); después, solo con permiso y motivo ──
+function cronoActCerrada(fecha){ return !!fecha&&cronoHoyBA()>String(fecha); }
+function cronoErr(cod, msg, extra){ var e=new Error(msg||cod); e.cod=cod; if(extra) Object.assign(e, extra); return e; }
+// Antes de abrir un cambio: si la actividad está cerrada, pide el motivo (o avisa que no se puede). null = no seguir.
+async function cronoChequearCierre(act){
+  if(!cronoActCerrada(act.fecha)) return {motivo:''};
+  if(!cronoPuedeEditarCerrada()){ alert('Esta actividad ya está cerrada (pasó el día). Solo el Super Admin puede cambiarla.'); return null; }
+  var m=await saPedirMotivo('Actividad cerrada','Pasó el día de la actividad. Escribí el motivo del cambio (queda en el historial).',COMENT_MIN);
+  return m===null?null:{motivo:m};
+}
+// Se vuelve a controlar EN EL MOMENTO de guardar (la pantalla pudo quedar abierta desde antes de las 00:00)
+function cronoValidarCierre(act, cer){
+  return function(){
+    if(!cronoActCerrada(act.fecha)) return;
+    if(!cronoPuedeEditarCerrada()) throw cronoErr('CRONO_CERRADA');
+    if(!cer||!cer.motivo) throw cronoErr('CRONO_CERRADA_MOTIVO');
+  };
+}
+function cronoEv(ev, act, cer){
+  ev.actId=act.actId;
+  if(cer&&cer.motivo){ ev.sub=ev.accion; ev.accion='cerrada_editar'; ev.motivo=cer.motivo+(ev.motivo?(' · '+ev.motivo):''); }
+  return ev;
+}
+function cronoAvisarError(e){
+  console.error('[CRONO]', e);
+  var cod=e&&e.cod;
+  if(cod==='CRONO_CERRADA') alert('La actividad se cerró (pasó el día). Solo el Super Admin puede cambiarla. No se guardó nada.');
+  else if(cod==='CRONO_CERRADA_MOTIVO') alert('La actividad se cerró mientras tenías la pantalla abierta. Volvé a intentarlo para escribir el motivo. No se guardó nada.');
+  else if(cod==='CRONO_YA_RESUELTO') alert('Este pedido ya fue resuelto'+(e.por?' por '+e.por:'')+'. No se guardó tu cambio.');
+  else if(cod==='CRONO_PEDIDO_ABIERTO') alert('Ya hay un pedido de cambio abierto para esta asignación. No se guardó.');
+  else alert('No se pudo guardar en la nube. No se cambió nada. Verificá tu conexión e intentá de nuevo.');
+}
+// Validación contra la nube: el pedido tiene que seguir pendiente (si otro lo resolvió primero, gana el primero)
+function cronoValidarPedidoPendiente(pedidoId){
+  return function(docs){
+    var lst=[]; try{ lst=JSON.parse((docs.cronograma||{})[CRONO_K.pedidos]||'[]')||[]; }catch(e){}
+    var p=lst.find(function(x){ return x&&String(x.id)===String(pedidoId); });
+    if(p&&p.estado!=='pendiente') throw cronoErr('CRONO_YA_RESUELTO','',{por:p.resueltoPor&&p.resueltoPor.nombre||(p.modPor&&p.modPor.nombre)||''});
+  };
+}
+function cronoValidarSinPedidoAbierto(asigId){
+  return function(docs){
+    if(!asigId) return;
+    var lst=[]; try{ lst=JSON.parse((docs.cronograma||{})[CRONO_K.pedidos]||'[]')||[]; }catch(e){}
+    if(lst.some(function(x){ return x&&String(x.asigId)===String(asigId)&&x.estado==='pendiente'; })) throw cronoErr('CRONO_PEDIDO_ABIERTO');
+  };
+}
+
+// ── Estado de las asignaciones ──
+function cronoAsigsAct(actId){ return (S.crono.asig||[]).filter(function(a){ return a&&a.actId===actId&&a.vigente!==false; }); }
+function cronoAsigsTarea(actId, puestoId){ return cronoAsigsAct(actId).filter(function(a){ return cronoMismoId(a.puestoId,puestoId); }); }
+function cronoAsig(id){ return (S.crono.asig||[]).find(function(a){ return a&&a.id===id; })||null; }
+function cronoAceptDe(asigId){
+  var l=(S.crono.acept||[]).filter(function(x){ return x&&x.asigId===asigId; });
+  return l.sort(function(a,b){ return (b._ts||0)-(a._ts||0); })[0]||null;
+}
+function cronoPedidosDe(asigId){ return (S.crono.pedidos||[]).filter(function(x){ return x&&x.asigId===asigId; }).sort(function(a,b){ return (a.creadoEn||0)-(b.creadoEn||0); }); }
+function cronoPedidoAbierto(asigId){ return cronoPedidosDe(asigId).find(function(x){ return x.estado==='pendiente'; })||null; }
+function cronoPedidosTareaSinAsig(actId, puestoId){
+  return (S.crono.pedidos||[]).filter(function(x){ return x&&x.actId===actId&&cronoMismoId(x.puestoId,puestoId)&&!x.asigId&&x.estado==='pendiente'; });
+}
+function cronoPedido(id){ return (S.crono.pedidos||[]).find(function(x){ return x&&x.id===id; })||null; }
+var CRONO_ESTADOS={
+  pendiente:{txt:'Pendiente', bg:'#FEF3C7', fg:'#92400E'},
+  acepto:{txt:'Aceptó', bg:'#DCFCE7', fg:'#166534'},
+  lider:{txt:'Aceptado por líder', bg:'#CCFBF1', fg:'#115E59'},
+  pidio:{txt:'Pidió cambio', bg:'#FEE2E2', fg:'#991B1B'}
+};
+function cronoEstadoAsig(a){
+  if(cronoPedidoAbierto(a.id)) return 'pidio';
+  var ac=cronoAceptDe(a.id);
+  if(ac) return ac.por==='persona'?'acepto':'lider';
+  return 'pendiente';
+}
+function cronoSinCambio(a){ return cronoPedidosDe(a.id).some(function(p){ return p.estado==='sin_cambio'; }); }
+function cronoNombreAsig(a){
+  if(!a) return '';
+  if(a.personaId!==null&&a.personaId!==undefined&&a.personaId!==''){ var m=cronoMiembro(a.personaId); return m?fullName(m):(a.nombre||'(persona borrada)'); }
+  return (a.nombreLibre||a.nombre||'')+' (invitado)';
+}
+var CRONO_TIPOS_PEDIDO={no_puedo:'No puedo ese día', cambiar_con:'Quiero cambiar con alguien', falta_alguien:'Falta alguien en esta tarea', otro:'Otro cambio'};
+// Resumen de una actividad: obligatorios que faltan, sin aceptar y pedidos abiertos
+function cronoResumenAct(act, tareas){
+  var faltan=0, sinAceptar=0, pedidos=0;
+  tareas.forEach(function(p){
+    var as=cronoAsigsTarea(act.actId, p.id);
+    if(act.tipo==='celebracion'&&p.obligatorio&&p.activo!==false&&!as.length) faltan++;
+    as.forEach(function(a){ var e=cronoEstadoAsig(a); if(e==='pendiente'||e==='pidio') sinAceptar++; if(e==='pidio') pedidos++; });
+    pedidos+=cronoPedidosTareaSinAsig(act.actId, p.id).length;
+  });
+  return {faltan:faltan, sinAceptar:sinAceptar, pedidos:pedidos};
+}
+// Otras tareas de la misma persona en la misma actividad (aviso que no bloquea: "también dirige").
+// En dos celebraciones del mismo día se permite sin aviso (Diseño, sección 8).
+function cronoOtrasTareasDia(a, actId){
+  if(a.personaId===null||a.personaId===undefined||a.personaId==='') return [];
+  var out=[];
+  (S.crono.asig||[]).forEach(function(x){
+    if(!x||x.vigente===false||x.id===a.id||!cronoMismoId(x.personaId,a.personaId)) return;
+    if(x.actId!==actId) return;
+    var p=cronoTarea(x.puestoId); out.push(p?p.nombre:'otra tarea');
+  });
+  return cronoUniq(out);
+}
+
+// ── Guardados de la 1.1 (todo pasa por cronoLote: una operación, un evento de historial por acción) ──
+// Registro de la actividad (para Mis tareas y para detectar actividades huérfanas). Solo si falta o cambió.
+function cronoOpAct(act){
+  var r=(S.crono.acts||[]).find(function(a){ return a&&a.id===act.actId; });
+  if(r&&r.fecha===act.fecha&&r.horario===act.horario&&r.nombre===act.nombre) return [];
+  return [{clave:CRONO_K.acts, registro:{id:act.actId, tipo:act.tipo, fecha:act.fecha, horario:act.horario, nombre:act.nombre,
+    eventoId:act.eventoId, fechaOcurrencia:act.fechaOcurrencia||act.fecha, plantilla:'celebracion'}}];
+}
+// sel: {personaId} | {nombreLibre}; origen: 'equipo'|'rebanos'|'invitado'. reemplazar: asignación que sale (tarea de una persona)
+async function cronoAsignar(act, p, sel, origen, reemplazar, cer){
+  var persona=sel.personaId!==undefined&&sel.personaId!==null?cronoMiembro(sel.personaId):null;
+  var nombre=persona?fullName(persona):String(sel.nombreLibre||'').trim();
+  var nueva={id:cronoNuevoId('cr'), actId:act.actId, puestoId:p.id, especialId:null, personaId:persona?persona.id:null,
+    nombre:nombre, nombreLibre:persona?'':nombre, origen:origen, vigente:true};
+  var ops=cronoOpAct(act), ev;
+  if(reemplazar){
+    nueva.reemplazaA=reemplazar.id;
+    ops.push({clave:CRONO_K.asig, quitar:reemplazar.id});
+    ev={accion:'asig_cambiar', entidad:CRONO_K.asig, entidadId:nueva.id, antes:{tarea:p.nombre, puestoId:p.id, persona:cronoNombreAsig(reemplazar)},
+      despues:{tarea:p.nombre, puestoId:p.id, persona:cronoNombreAsig(nueva), origen:origen}};
+  } else {
+    ev={accion:'asig_crear', entidad:CRONO_K.asig, entidadId:nueva.id, despues:{tarea:p.nombre, puestoId:p.id, persona:cronoNombreAsig(nueva), origen:origen}};
+  }
+  ops.push({clave:CRONO_K.asig, registro:nueva});
+  await cronoLote(ops, [cronoEv(ev, act, cer)], {antes:cronoValidarCierre(act, cer), validarNube:reemplazar?cronoValidarSinPedidoAbierto(reemplazar.id):null});
+  return nueva;
+}
+async function cronoQuitarAsig(act, a, cer){
+  var p=cronoTarea(a.puestoId);
+  await cronoLote([{clave:CRONO_K.asig, quitar:a.id}],
+    [cronoEv({accion:'asig_quitar', entidad:CRONO_K.asig, entidadId:a.id, antes:{tarea:p?p.nombre:'', puestoId:a.puestoId, persona:cronoNombreAsig(a)}}, act, cer)],
+    {antes:cronoValidarCierre(act, cer), validarNube:cronoValidarSinPedidoAbierto(a.id)});
+}
+// por: 'persona' (la persona asignada) | 'lider' (quien asigna, "me lo confirmó")
+async function cronoAceptar(act, a, por, cer){
+  var p=cronoTarea(a.puestoId);
+  var reg={id:cronoNuevoId('cr'), actId:act.actId, asigId:a.id, por:por, porUsuario:cronoUsuario()};
+  await cronoLote(cronoOpAct(act).concat([{clave:CRONO_K.acept, registro:reg}]),
+    [cronoEv({accion:por==='persona'?'acept_persona':'acept_lider', entidad:CRONO_K.acept, entidadId:reg.id,
+      despues:{tarea:p?p.nombre:'', puestoId:a.puestoId, persona:cronoNombreAsig(a)}}, act, cer)],
+    {antes:cronoValidarCierre(act, cer)});
+}
+// datos: {tipo, motivo, conPersonaId}
+async function cronoCrearPedido(act, puestoId, a, datos, cer){
+  var p=cronoTarea(puestoId), con=datos.conPersonaId?cronoMiembro(datos.conPersonaId):null;
+  if(String(datos.motivo||'').trim().length<COMENT_MIN) throw cronoErr('CRONO_MOTIVO_CORTO');
+  var reg={id:cronoNuevoId('cr'), actId:act.actId, puestoId:puestoId, asigId:a?a.id:null, tipo:datos.tipo,
+    conPersonaId:con?con.id:null, conNombre:con?fullName(con):'', motivo:String(datos.motivo).trim(), estado:'pendiente',
+    nuevaAsigId:null, respuesta:'', resueltoPor:null, resueltoEn:null};
+  await cronoLote(cronoOpAct(act).concat([{clave:CRONO_K.pedidos, registro:reg}]),
+    [cronoEv({accion:'pedido_crear', entidad:CRONO_K.pedidos, entidadId:reg.id,
+      despues:{tarea:p?p.nombre:'', puestoId:puestoId, persona:a?cronoNombreAsig(a):'', tipo:CRONO_TIPOS_PEDIDO[datos.tipo]||datos.tipo, con:reg.conNombre}, motivo:reg.motivo}, act, cer)],
+    {antes:cronoValidarCierre(act, cer), validarNube:a?cronoValidarSinPedidoAbierto(a.id):null});
+  return reg;
+}
+async function cronoRetirarPedido(act, ped, cer){
+  var p=cronoTarea(ped.puestoId);
+  await cronoLote([{clave:CRONO_K.pedidos, registro:{id:ped.id, estado:'retirado'}}],
+    [cronoEv({accion:'pedido_retirar', entidad:CRONO_K.pedidos, entidadId:ped.id, despues:{tarea:p?p.nombre:'', puestoId:ped.puestoId, tipo:CRONO_TIPOS_PEDIDO[ped.tipo]||ped.tipo}}, act, cer)],
+    {antes:cronoValidarCierre(act, cer), validarNube:cronoValidarPedidoPendiente(ped.id)});
+}
+// Con cambio: la asignación anterior queda reemplazada (vigente:false, no se borra) y la nueva nace pendiente
+async function cronoResolverConCambio(act, ped, sel, origen, cer){
+  var p=cronoTarea(ped.puestoId), vieja=ped.asigId?cronoAsig(ped.asigId):null;
+  var persona=sel.personaId!==undefined&&sel.personaId!==null?cronoMiembro(sel.personaId):null;
+  var nombre=persona?fullName(persona):String(sel.nombreLibre||'').trim();
+  var nueva={id:cronoNuevoId('cr'), actId:act.actId, puestoId:ped.puestoId, especialId:null, personaId:persona?persona.id:null,
+    nombre:nombre, nombreLibre:persona?'':nombre, origen:origen, vigente:true, reemplazaA:vieja?vieja.id:null};
+  var ops=cronoOpAct(act);
+  if(vieja&&vieja.vigente!==false) ops.push({clave:CRONO_K.asig, registro:{id:vieja.id, vigente:false}});
+  ops.push({clave:CRONO_K.asig, registro:nueva});
+  ops.push({clave:CRONO_K.pedidos, registro:{id:ped.id, estado:'con_cambio', nuevaAsigId:nueva.id, resueltoPor:cronoUsuario(), resueltoEn:Date.now()}});
+  await cronoLote(ops, [cronoEv({accion:'pedido_con_cambio', entidad:CRONO_K.pedidos, entidadId:ped.id,
+    antes:{tarea:p?p.nombre:'', puestoId:ped.puestoId, persona:vieja?cronoNombreAsig(vieja):''},
+    despues:{tarea:p?p.nombre:'', puestoId:ped.puestoId, persona:cronoNombreAsig(nueva), tipo:CRONO_TIPOS_PEDIDO[ped.tipo]||ped.tipo}}, act, cer)],
+    {antes:cronoValidarCierre(act, cer), validarNube:cronoValidarPedidoPendiente(ped.id)});
+  return nueva;
+}
+// Sin cambio: respuesta obligatoria (COMENT_MIN); la asignación sigue y queda marcada "Pedido sin cambio"
+async function cronoResolverSinCambio(act, ped, respuesta, cer){
+  if(String(respuesta||'').trim().length<COMENT_MIN) throw cronoErr('CRONO_MOTIVO_CORTO');
+  var p=cronoTarea(ped.puestoId), a=ped.asigId?cronoAsig(ped.asigId):null;
+  await cronoLote([{clave:CRONO_K.pedidos, registro:{id:ped.id, estado:'sin_cambio', respuesta:String(respuesta).trim(), resueltoPor:cronoUsuario(), resueltoEn:Date.now()}}],
+    [cronoEv({accion:'pedido_sin_cambio', entidad:CRONO_K.pedidos, entidadId:ped.id,
+      despues:{tarea:p?p.nombre:'', puestoId:ped.puestoId, persona:a?cronoNombreAsig(a):'', tipo:CRONO_TIPOS_PEDIDO[ped.tipo]||ped.tipo, respuesta:String(respuesta).trim()}}, act, cer)],
+    {antes:cronoValidarCierre(act, cer), validarNube:cronoValidarPedidoPendiente(ped.id)});
+}
+
+// ════ Pantallas ════
 function cronoEsc(s){ return String(s===undefined||s===null?'':s).replace(/[&<>"']/g,function(c){ return {'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]; }); }
+var cronoUI={pantalla:'involucrados', vista:'prox4', offset:0, acts:{}, unsub:null};
+var CRONO_CARD='background:#fff;border-radius:12px;padding:14px 16px;margin-bottom:12px;box-shadow:0 2px 10px rgba(0,0,0,0.08)';
 function openAdoracion(){
   if(!canAccessAdoracion()){ alert('No tenés acceso a Adoración.'); return; }
   cronoCargarLS();
@@ -24938,68 +25360,603 @@ function openAdoracion(){
   document.getElementById('app-topbar-title').textContent='🎵 Adoración';
   document.getElementById('app-topbar-user').textContent=currentUser.name;
   document.getElementById('app-content').innerHTML='<div class="gdv-app" id="crono-content"></div>';
-  cronoRenderInicio();
+  cronoUI.pantalla='involucrados'; cronoUI.vista='prox4'; cronoUI.offset=0;
+  cronoRender();
+  cronoEscucharEnVivo();
 }
-function cronoRespNombre(p){
-  if(!p) return '—';
-  if(p.respTipo==='proposito'){ var m=(S.ministerios||[]).find(function(x){ return String(x.id)===String(p.respId); }); return m?('Propósito '+m.nombre):'⚠️ Propósito no encontrado'; }
-  var a=(S.areasServicio||[]).find(function(x){ return String(x.id)===String(p.respId); });
-  return a?('Área '+a.nombre):'⚠️ Área no encontrada';
+function cronoEscucharEnVivo(){
+  if(cronoUI.unsub||typeof window.fbCronoEscuchar!=='function') return;
+  try{
+    cronoUI.unsub=window.fbCronoEscuchar(function(){
+      if(!document.getElementById('crono-content')){ try{ cronoUI.unsub&&cronoUI.unsub(); }catch(e){} cronoUI.unsub=null; return; }
+      if(cronoUI.pantalla==='involucrados') cronoRender();
+    });
+  }catch(e){ console.warn('cronoEscucharEnVivo', e); }
 }
-function cronoRenderInicio(){
+// Vuelve a dibujar lo que esté abierto (pantalla del módulo y Mis tareas del Inicio)
+function cronoRefrescar(){
+  cronoCargarLS();
+  if(document.getElementById('crono-content')) cronoRender();
+  if(typeof renderHomeCronoMisTareas==='function') renderHomeCronoMisTareas();
+}
+function cronoRender(){
+  if(cronoUI.pantalla==='alta') return cronoRenderAlta();
+  if(cronoUI.pantalla==='tareas') return cronoRenderTareas();
+  return cronoRenderInvolucrados();
+}
+function cronoIr(pantalla){ cronoUI.pantalla=pantalla; cronoRender(); }
+function cronoSetVista(v){ cronoUI.vista=v; cronoUI.offset=0; cronoRender(); }
+function cronoMover(d){ cronoUI.offset+=d; cronoRender(); }
+function cronoBtn(txt, onclick, estilo){ return '<button class="btn btn-sm" style="'+(estilo||'')+'" onclick="'+onclick+'">'+txt+'</button>'; }
+function cronoBadge(cod){ var e=CRONO_ESTADOS[cod]||CRONO_ESTADOS.pendiente; return '<span style="font-size:10.5px;font-weight:700;padding:1px 6px;border-radius:8px;background:'+e.bg+';color:'+e.fg+'">'+e.txt+'</span>'; }
+
+// ── 1. Involucrados Actividades ──
+function cronoActividadesVista(){
+  if(cronoUI.vista==='prox4') return {lista:cronoProximasActividades(4), titulo:'Próximos 4 encuentros'};
+  var r=cronoRangoVista(cronoUI.vista, cronoUI.offset);
+  return {lista:cronoFechasActividades(r.desde, r.hasta), titulo:r.titulo};
+}
+function cronoRenderInvolucrados(){
   var el=document.getElementById('crono-content'); if(!el) return;
-  var cfg=cronoConfig(), puedeCfg=canCronoConfig();
-  var card='background:#fff;border-radius:12px;padding:14px 16px;margin-bottom:12px;box-shadow:0 2px 10px rgba(0,0,0,0.08)';
-  var h='<div style="'+card+';background:#FFFBEB;border:1px solid #FCD34D;color:#92400E;font-size:13px">'
-    +'🚧 <b>Cronograma de Celebraciones en construcción</b> (subida 1.0 · Cimientos). Todavía no hay pantallas de uso: '
-    +'acá se configura qué eventos de la Agenda son celebraciones y se controlan las tareas de los involucrados.</div>';
-  // Celebraciones (eventos habituales de la Agenda)
-  var habituales=(S.eventos||[]).filter(function(e){ return e&&e.estado!=='Cancelado'&&e.tipoActividad==='habitual'; })
-    .sort(function(a,b){ return String(a.titulo||'').localeCompare(String(b.titulo||'')); });
-  var marcados=(cfg.eventosCelebracion||[]).map(String);
-  h+='<div style="'+card+'"><div style="font-weight:700;color:#1F4E79;margin-bottom:6px">⛪ Qué eventos de la Agenda son celebraciones</div>'
-    +'<div style="font-size:12px;color:#6B7280;margin-bottom:8px">Cada fecha de un evento marcado es una celebración del Cronograma (con el mismo id que Asistencia Celebraciones). La Agenda no se modifica.</div>';
-  if(!habituales.length) h+='<div style="font-size:13px;color:#6B7280">No hay eventos habituales en la Agenda.</div>';
-  habituales.forEach(function(e){
-    h+='<label style="display:flex;align-items:center;gap:8px;padding:4px 0;font-size:13px">'
-      +'<input type="checkbox" class="crono-cfg-ev" value="'+cronoEsc(e.id)+'"'+(marcados.indexOf(String(e.id))>=0?' checked':'')+(puedeCfg?'':' disabled')+'>'
-      +'<span><b>'+cronoEsc(e.titulo)+'</b>'+(e.hora?' · 🕐 '+cronoEsc(e.hora):' · ⚠️ sin hora')+(e.estado==='Inactivo'?' · ⏸ pausado':'')+'</span></label>';
-  });
-  marcados.filter(function(id){ return !habituales.some(function(e){ return String(e.id)===id; }); }).forEach(function(id){
-    h+='<div style="font-size:12px;color:#B91C1C">⚠️ Evento '+cronoEsc(id)+' marcado como celebración pero ya no está en la Agenda (no se borra solo).</div>';
-  });
-  if(puedeCfg&&habituales.length) h+='<button class="btn btn-primary btn-sm" style="margin-top:8px" onclick="cronoGuardarCelebracionesUI(this)">💾 Guardar</button>';
-  var prox=cronoProximasCelebraciones(4);
-  h+='<div style="margin-top:12px;font-size:13px;font-weight:600;color:#374151">Próximas celebraciones</div>';
-  h+=prox.length?prox.map(function(c){ return '<div style="font-size:13px;padding:2px 0">'+cronoEsc(celebFechaTxt(c.fecha))+' · '+cronoEsc(c.horario)+' · '+cronoEsc(c.nombre)+' <span style="color:#9CA3AF;font-size:11px">'+cronoEsc(c.actId)+'</span></div>'; }).join('')
-    :'<div style="font-size:13px;color:#6B7280">Ninguna (marcá arriba el evento de la celebración).</div>';
+  var cfg=cronoConfig(), v=cronoActividadesVista();
+  cronoUI.acts={}; v.lista.forEach(function(a){ cronoUI.acts[a.actId]=a; });
+  var h='<div style="display:flex;flex-wrap:wrap;align-items:center;gap:8px;margin-bottom:10px">'
+    +'<div style="font-size:18px;font-weight:700;color:#1F4E79;margin-right:auto">1. Involucrados Actividades</div>';
+  if(canCronoAltaEventos()) h+=cronoBtn('📅 Alta de Eventos',"cronoIr('alta')");
+  if(canCronoConfig()) h+=cronoBtn('⚙️ Tareas',"cronoIr('tareas')");
   h+='</div>';
-  // Catálogo de puestos (solo lectura en la 1.0)
-  var ps=(S.crono.puestos||[]).slice().sort(function(a,b){ return (Number(a.orden)||0)-(Number(b.orden)||0); });
-  h+='<div style="'+card+'"><div style="font-weight:700;color:#1F4E79;margin-bottom:6px">🎚 Involucrados por Tareas ('+ps.length+')</div>';
-  if(!ps.length) h+='<div style="font-size:13px;color:#6B7280">Todavía no se cargaron las tareas.</div>';
-  else h+='<div style="overflow-x:auto"><table style="width:100%;border-collapse:collapse;font-size:13px"><thead><tr style="text-align:left;color:#6B7280">'
-    +'<th style="padding:4px 6px">#</th><th style="padding:4px 6px">Tarea</th><th style="padding:4px 6px">Responsable</th><th style="padding:4px 6px">Personas</th><th style="padding:4px 6px">Obligatorio</th><th style="padding:4px 6px">Plantillas</th><th style="padding:4px 6px">Estado</th></tr></thead><tbody>'
-    +ps.map(function(p){ return '<tr style="border-top:1px solid #E5E7EB"><td style="padding:4px 6px">'+cronoEsc(p.orden)+'</td><td style="padding:4px 6px"><b>'+cronoEsc(p.nombre)+'</b>'+(p.llevaTitulo?' · con título':'')+'</td><td style="padding:4px 6px">'+cronoEsc(cronoRespNombre(p))+'</td><td style="padding:4px 6px">'+(p.cantidad==='varias'?'varias':'1')+'</td><td style="padding:4px 6px">'+(p.obligatorio?'Sí':'No')+'</td><td style="padding:4px 6px">'+cronoEsc((p.plantillas||[]).join(', '))+'</td><td style="padding:4px 6px">'+(p.activo===false?'Inactivo':'Activo')+'</td></tr>'; }).join('')
-    +'</tbody></table></div>';
-  h+='</div>';
+  h+='<div style="font-size:12px;color:#6B7280;margin:-4px 0 10px">2. Orden de Celebraciones y 3. Ensayos llegan en la próxima etapa.</div>';
+  // Selector de vista
+  var vs=[['prox4','Próximos 4'],['semana','Semana'],['mes','Mes']];
+  h+='<div style="display:flex;flex-wrap:wrap;align-items:center;gap:6px;margin-bottom:12px">'+vs.map(function(x){
+    var on=cronoUI.vista===x[0];
+    return '<button class="btn btn-sm" style="'+(on?'background:#1F4E79;color:#fff;border-color:#1F4E79':'')+'" onclick="cronoSetVista(\''+x[0]+'\')">'+x[1]+'</button>';
+  }).join('');
+  if(cronoUI.vista!=='prox4') h+=cronoBtn('◀','cronoMover(-1)')+cronoBtn('▶','cronoMover(1)');
+  h+='<span style="font-size:13px;color:#374151;font-weight:600;margin-left:6px">'+cronoEsc(v.titulo)+'</span></div>';
+  if(!(cfg.eventosCelebracion||[]).length&&!(cfg.eventosActividad||[]).length){
+    h+='<div style="'+CRONO_CARD+';color:#6B7280;font-size:13px">Todavía no hay eventos elegidos.'+(canCronoAltaEventos()?' Usá <b>📅 Alta de Eventos</b> para elegir las celebraciones y los eventos de la Agenda.':'')+'</div>';
+    el.innerHTML=h; return;
+  }
+  if(cronoPropAdoracionId()===null) h+='<div style="'+CRONO_CARD+';background:#FEF2F2;color:#991B1B;font-size:13px">⚠️ No se encontró el Propósito de Adoración. '+(canCronoConfig()?'Elegilo en ⚙️ Tareas.':'Avisale al Super Admin.')+'</div>';
+  if(!v.lista.length){ h+='<div style="'+CRONO_CARD+';color:#6B7280;font-size:13px">No hay actividades en este período.</div>'; el.innerHTML=h; return; }
+  h+='<div style="display:grid;grid-template-columns:repeat(auto-fill,minmax(320px,1fr));gap:12px">'+v.lista.map(cronoCardAct).join('')+'</div>';
   el.innerHTML=h;
 }
-async function cronoGuardarCelebracionesUI(btn){
-  if(!canCronoConfig()){ alert('No tenés permiso para configurar el módulo.'); return; }
-  var ids=[].slice.call(document.querySelectorAll('.crono-cfg-ev')).filter(function(c){ return c.checked; }).map(function(c){
-    var ev=(S.eventos||[]).find(function(e){ return String(e.id)===c.value; }); return ev?ev.id:c.value;
+function cronoCardAct(act){
+  var tareas=cronoTareasAdoracion(act.actId), cerrada=cronoActCerrada(act.fecha), res=cronoResumenAct(act, tareas);
+  var h='<div style="'+CRONO_CARD+';margin-bottom:0;'+(cerrada?'opacity:.85;':'')+'">';
+  h+='<div style="display:flex;justify-content:space-between;gap:6px;align-items:flex-start">'
+    +'<div><div style="font-weight:700;color:#1F4E79">'+cronoEsc(celebFechaTxt(act.fecha))+(act.horario?' · '+cronoEsc(act.horario):'')+'</div>'
+    +'<div style="font-size:12.5px;color:#374151">'+(act.tipo==='celebracion'?'⛪ ':'📅 ')+cronoEsc(act.nombre)+'</div></div>'
+    +(cerrada?'<span style="font-size:11px;font-weight:700;color:#6B7280;background:#F3F4F6;padding:2px 8px;border-radius:8px">🔒 Cerrada</span>':'')+'</div>';
+  var partes=[];
+  if(res.faltan) partes.push('<span style="color:#B91C1C;font-weight:700">Faltan '+res.faltan+'</span>');
+  if(res.sinAceptar) partes.push('<span style="color:#92400E">'+res.sinAceptar+' sin aceptar</span>');
+  if(res.pedidos) partes.push('<span style="color:#991B1B">🔁 '+res.pedidos+' pedido'+(res.pedidos>1?'s':'')+'</span>');
+  h+='<div style="font-size:12px;margin:6px 0 8px">'+(partes.length?partes.join(' · '):'<span style="color:#166534">✅ Todo asignado y aceptado</span>')+'</div>';
+  if(!tareas.length) h+='<div style="font-size:12.5px;color:#6B7280">No hay tareas de Adoración en el catálogo.</div>';
+  tareas.forEach(function(p){
+    var as=cronoAsigsTarea(act.actId, p.id), puede=cronoPuedeAsignarTarea(p);
+    var editable=!cerrada||cronoPuedeEditarCerrada();
+    h+='<div style="border-top:1px solid #F1F5F9;padding:6px 0">';
+    h+='<div style="display:flex;align-items:center;gap:6px;flex-wrap:wrap">'
+      +'<div style="font-size:12.5px;font-weight:700;color:#374151;min-width:92px">'+cronoEsc(p.nombre)+(p.obligatorio&&act.tipo==='celebracion'?'<span style="color:#B91C1C">*</span>':'')+(p.activo===false?' <span style="font-weight:400;color:#9CA3AF">(inactiva)</span>':'')+'</div>';
+    as.forEach(function(a){
+      var est=cronoEstadoAsig(a), otras=cronoOtrasTareasDia(a, act.actId), avisos=[];
+      if(otras.length) avisos.push('también: '+otras.join(', '));
+      if(a.personaId!==null&&a.personaId!==undefined&&a.personaId!==''&&cronoPersonaInactiva(a.personaId)) avisos.push('⚠️ inactiva');
+      if(a.origen==='equipo'&&a.personaId!=null&&!cronoEquipoTarea(p).some(function(x){ return cronoMismoId(x,a.personaId); })) avisos.push('salió del equipo');
+      if(cronoSinCambio(a)) avisos.push('Pedido sin cambio');
+      h+='<button onclick="cronoAbrirAsig(\''+cronoEsc(a.id)+'\')" style="border:1px solid #E5E7EB;background:#F9FAFB;border-radius:10px;padding:3px 8px;font-size:12.5px;cursor:pointer;text-align:left">'
+        +cronoEsc(cronoNombreAsig(a))+' '+cronoBadge(est)
+        +(avisos.length?'<div style="font-size:10.5px;color:#B45309">'+cronoEsc(avisos.join(' · '))+'</div>':'')+'</button>';
+    });
+    if(!as.length) h+='<span style="font-size:12px;color:'+(p.obligatorio&&act.tipo==='celebracion'?'#B91C1C':'#9CA3AF')+'">'+(p.obligatorio&&act.tipo==='celebracion'?'Falta':'—')+'</span>';
+    var puedeAgregar=puede&&editable&&(p.cantidad==='varias'||!as.length);
+    if(puedeAgregar) h+='<button class="btn btn-sm" title="Asignar" style="padding:2px 9px" onclick="cronoAbrirAsignar(\''+cronoEsc(act.actId)+'\',\''+cronoEsc(p.id)+'\')">＋</button>';
+    else if(!puede&&!cerrada&&cronoSoyDelEquipoDeTarea(p)) h+='<button class="btn btn-sm" title="Pedir un cambio en esta tarea" style="padding:2px 8px" onclick="cronoAbrirPedido(\''+cronoEsc(act.actId)+'\',\''+cronoEsc(p.id)+'\',null)">🔁</button>';
+    h+='</div>';
+    if(p.cantidad!=='varias'&&as.length>1) h+='<div style="font-size:11.5px;color:#B91C1C;margin-top:2px">⚠️ Esta tarea tiene '+as.length+' personas; elegí una.</div>';
+    cronoPedidosTareaSinAsig(act.actId, p.id).forEach(function(ped){
+      h+='<div style="font-size:11.5px;color:#991B1B;margin-top:3px">🔁 '+cronoEsc(CRONO_TIPOS_PEDIDO[ped.tipo]||ped.tipo)+': '+cronoEsc(ped.motivo)+' <span style="color:#6B7280">('+cronoEsc(ped.creadoPor&&ped.creadoPor.nombre||'')+')</span> '
+        +((puede&&editable)||cronoPuedeRetirar(ped)?'<button class="btn btn-sm" style="padding:1px 6px;font-size:11px" onclick="cronoAbrirPedidoAbierto(\''+cronoEsc(ped.id)+'\')">Ver</button>':'')+'</div>';
+    });
+    h+='</div>';
   });
+  h+='<div style="display:flex;gap:6px;justify-content:flex-end;margin-top:8px">';
+  if(cronoPuedeAsignarAlgo()) h+=cronoBtn('📜 Historial',"cronoAbrirHistorial('"+cronoEsc(act.actId)+"')");
+  h+='<button class="btn btn-sm" title="Compartir por WhatsApp" style="background:#16A34A;color:#fff;border-color:#16A34A;font-weight:700" onclick="cronoCompartirWA(\''+cronoEsc(act.actId)+'\')">WA</button>';
+  h+='</div></div>';
+  return h;
+}
+function cronoActDe(actId){
+  return cronoUI.acts[actId]||(cronoFechasActividades(cronoActDesdeId(actId).fecha||cronoHoyBA(), cronoActDesdeId(actId).fecha||cronoHoyBA()).find(function(a){ return a.actId===actId; }))||cronoActInfo(actId);
+}
+function cronoPuedeRetirar(ped){ return ped&&ped.estado==='pendiente'&&ped.creadoPor&&typeof currentUser!=='undefined'&&currentUser&&cronoMismoId(ped.creadoPor.userId,currentUser.id); }
+
+// ── Ventanas ──
+function cronoModal(titulo, cuerpo){
+  cronoCerrarModal();
+  var ov=document.createElement('div'); ov.id='crono-ov';
+  ov.style.cssText='position:fixed;inset:0;background:rgba(0,0,0,.5);z-index:10040;display:flex;align-items:center;justify-content:center;padding:1rem';
+  ov.innerHTML='<div style="background:#fff;border-radius:14px;padding:1.1rem 1.25rem;width:100%;max-width:520px;max-height:88vh;overflow:auto;box-shadow:0 12px 40px rgba(0,0,0,.3)">'
+    +'<div style="display:flex;justify-content:space-between;align-items:center;gap:8px;margin-bottom:8px"><div style="font-size:15px;font-weight:700;color:#1F4E79">'+titulo+'</div>'
+    +'<button class="btn btn-sm" onclick="cronoCerrarModal()">✕</button></div><div id="crono-ov-body">'+cuerpo+'</div></div>';
+  ov.addEventListener('click', function(e){ if(e.target===ov) cronoCerrarModal(); });
+  document.body.appendChild(ov);
+  return ov;
+}
+function cronoCerrarModal(){ var o=document.getElementById('crono-ov'); if(o) o.remove(); }
+async function cronoEjecutar(fn, okMsg){
+  try{ await fn(); cronoCerrarModal(); if(okMsg&&typeof showToast==='function') showToast(okMsg,'#16A34A'); }
+  catch(e){ if(e&&e.cod==='CRONO_MOTIVO_CORTO') alert('El texto es obligatorio y debe tener al menos '+COMENT_MIN+' caracteres.'); else cronoAvisarError(e); }
+  cronoRefrescar();
+}
+
+// Asignar (o reemplazar, o resolver un pedido con cambio): equipo del Área, otros de Adoración, Rebaños o invitado
+var _cronoAsignarCtx=null;
+async function cronoAbrirAsignar(actId, puestoId, modo){
+  var act=cronoActDe(actId), p=cronoTarea(puestoId);
+  if(!p) return;
+  if(!cronoPuedeAsignarTarea(p)){ alert('No tenés permiso para asignar esta tarea.'); return; }
+  var cer=await cronoChequearCierre(act); if(!cer) return;
+  modo=modo||{};
+  var as=cronoAsigsTarea(actId, puestoId);
+  if(!modo.pedidoId&&!modo.reemplazar&&p.cantidad!=='varias'&&as.length){
+    if(!confirm('"'+p.nombre+'" es de una persona y ya está '+cronoNombreAsig(as[0])+'. ¿Querés reemplazarla?')) return;
+    if(cronoPedidoAbierto(as[0].id)){ alert('Hay un pedido de cambio abierto: resolvelo desde la asignación.'); return; }
+    modo.reemplazar=as[0].id;
+  }
+  _cronoAsignarCtx={act:act, p:p, modo:modo, cer:cer};
+  var ya=as.map(function(a){ return a.personaId; });
+  var eq=cronoEquipoTarea(p).filter(function(id){ return !ya.some(function(x){ return cronoMismoId(x,id); })&&!cronoPersonaInactiva(id); });
+  var pid=cronoPropositoDeTarea(p);
+  var otros=cronoEquipoProposito(pid).filter(function(id){ return !eq.some(function(x){ return cronoMismoId(x,id); })&&!ya.some(function(x){ return cronoMismoId(x,id); })&&!cronoPersonaInactiva(id); });
+  function lista(ids, origen){
+    if(!ids.length) return '<div style="font-size:12.5px;color:#9CA3AF">Nadie disponible.</div>';
+    return ids.map(function(id){ var m=cronoMiembro(id); return m?m:null; }).filter(Boolean)
+      .sort(function(a,b){ return fullName(a).localeCompare(fullName(b)); })
+      .map(function(m){
+        var otras=cronoOtrasTareasDia({id:'_', personaId:m.id}, act.actId);
+        return '<button class="btn btn-sm" style="margin:2px" onclick="cronoElegirPersona('+JSON.stringify(String(m.id)).replace(/"/g,'&quot;')+',\''+origen+'\')">'+cronoEsc(fullName(m))
+          +(otras.length?' <span style="font-size:10.5px;color:#B45309">(también: '+cronoEsc(otras.join(', '))+')</span>':'')+'</button>';
+      }).join('');
+  }
+  var area=p.respTipo==='area'?cronoArea(p.respId):null;
+  var b='<div style="font-size:12.5px;color:#6B7280;margin-bottom:8px">'+cronoEsc(cronoActTitulo(act))+'</div>';
+  if(modo.pedidoId){ var ped=cronoPedido(modo.pedidoId); if(ped) b+='<div style="font-size:12.5px;background:#FEF2F2;color:#991B1B;padding:6px 8px;border-radius:8px;margin-bottom:8px">Pedido: '+cronoEsc(CRONO_TIPOS_PEDIDO[ped.tipo]||ped.tipo)+' — '+cronoEsc(ped.motivo)+(ped.conNombre?' (con '+cronoEsc(ped.conNombre)+')':'')+'</div>'; }
+  if(modo.reemplazar){ var r=cronoAsig(modo.reemplazar); if(r) b+='<div style="font-size:12.5px;margin-bottom:8px">Reemplaza a <b>'+cronoEsc(cronoNombreAsig(r))+'</b></div>'; }
+  b+='<div style="font-weight:700;font-size:13px;margin:6px 0 4px">Equipo'+(area?' de '+cronoEsc(area.nombre):'')+'</div>'+lista(eq,'equipo');
+  b+='<div style="font-weight:700;font-size:13px;margin:10px 0 4px">Otros de '+cronoEsc((cronoProposito(pid)||{}).nombre||'Adoración')+'</div>'+lista(otros,'equipo');
+  b+='<div style="font-weight:700;font-size:13px;margin:10px 0 4px">Buscar en Rebaños</div>'
+    +'<input id="crono-buscar" placeholder="Nombre o apellido" style="width:100%;box-sizing:border-box;padding:7px;border:1.5px solid #E5E7EB;border-radius:8px" oninput="cronoBuscarRebanos(this.value)">'
+    +'<div id="crono-buscar-res" style="margin-top:4px"></div>';
+  b+='<div style="font-weight:700;font-size:13px;margin:10px 0 4px">Invitado externo</div>'
+    +'<div style="display:flex;gap:6px"><input id="crono-invitado" placeholder="Nombre del invitado" style="flex:1;padding:7px;border:1.5px solid #E5E7EB;border-radius:8px">'
+    +'<button class="btn btn-sm btn-primary" onclick="cronoElegirInvitado()">Agregar</button></div>';
+  cronoModal((modo.pedidoId?'Resolver con cambio · ':modo.reemplazar?'Reemplazar · ':'Asignar · ')+cronoEsc(p.nombre), b);
+}
+function cronoBuscarRebanos(q){
+  var el=document.getElementById('crono-buscar-res'); if(!el) return;
+  q=normName(q);
+  if(q.length<2){ el.innerHTML=''; return; }
+  var ctx=_cronoAsignarCtx; if(!ctx) return;
+  var ya=cronoAsigsTarea(ctx.act.actId, ctx.p.id).map(function(a){ return a.personaId; });
+  var res=(S.members||[]).filter(function(m){ return m&&m.estado!=='Baja'&&m.condicion!=='Historico'&&!ya.some(function(x){ return cronoMismoId(x,m.id); })&&normName(fullName(m)).indexOf(q)>=0; })
+    .sort(function(a,b){ return fullName(a).localeCompare(fullName(b)); }).slice(0,30);
+  el.innerHTML=res.length?res.map(function(m){
+    return '<button class="btn btn-sm" style="margin:2px" onclick="cronoElegirPersona('+JSON.stringify(String(m.id)).replace(/"/g,'&quot;')+',\'rebanos\')">'+cronoEsc(fullName(m))+'</button>';
+  }).join(''):'<div style="font-size:12.5px;color:#9CA3AF">Sin resultados.</div>';
+}
+function cronoElegirPersona(id, origen){
+  var m=cronoMiembro(id); if(!m) return;
+  cronoConfirmarEleccion({personaId:m.id}, origen==='rebanos'&&cronoEquipoTarea(_cronoAsignarCtx.p).some(function(x){ return cronoMismoId(x,m.id); })?'equipo':origen);
+}
+function cronoElegirInvitado(){
+  var v=String((document.getElementById('crono-invitado')||{}).value||'').trim();
+  if(v.length<2){ alert('Escribí el nombre del invitado.'); return; }
+  cronoConfirmarEleccion({nombreLibre:v}, 'invitado');
+}
+function cronoConfirmarEleccion(sel, origen){
+  var ctx=_cronoAsignarCtx; if(!ctx) return;
+  var reemplazar=ctx.modo.reemplazar?cronoAsig(ctx.modo.reemplazar):null;
+  if(ctx.modo.pedidoId){
+    var ped=cronoPedido(ctx.modo.pedidoId); if(!ped) return;
+    return cronoEjecutar(function(){ return cronoResolverConCambio(ctx.act, ped, sel, origen, ctx.cer); }, '✅ Pedido resuelto con cambio');
+  }
+  return cronoEjecutar(function(){ return cronoAsignar(ctx.act, ctx.p, sel, origen, reemplazar, ctx.cer); }, '✅ Asignado');
+}
+
+// Detalle de una asignación: estado, quién asignó y las acciones según quién mira
+function cronoAbrirAsig(asigId){
+  var a=cronoAsig(asigId); if(!a) return;
+  var act=cronoActDe(a.actId), p=cronoTarea(a.puestoId)||{nombre:'(tarea borrada)'};
+  var puede=cronoPuedeAsignarTarea(p), cerrada=cronoActCerrada(act.fecha), editable=!cerrada||cronoPuedeEditarCerrada();
+  var me=cronoMiMemberId(), esMia=me!==null&&cronoMismoId(a.personaId,me);
+  var est=cronoEstadoAsig(a), ac=cronoAceptDe(a.id), ped=cronoPedidoAbierto(a.id);
+  var b='<div style="font-size:12.5px;color:#6B7280">'+cronoEsc(cronoActTitulo(act))+'</div>';
+  b+='<div style="font-size:15px;font-weight:700;margin:6px 0">'+cronoEsc(cronoNombreAsig(a))+' '+cronoBadge(est)+'</div>';
+  b+='<div style="font-size:12px;color:#6B7280">Asignado por '+cronoEsc(a.creadoPor&&a.creadoPor.nombre||'—')+(a.creadoEn?' · '+cronoEsc(cronoFechaBA(a.creadoEn).txt):'')+'</div>';
+  if(ac) b+='<div style="font-size:12px;color:#166534">'+(ac.por==='persona'?'Aceptó':'Aceptado por líder ('+cronoEsc(ac.creadoPor&&ac.creadoPor.nombre||'')+')')+(ac.creadoEn?' · '+cronoEsc(cronoFechaBA(ac.creadoEn).txt):'')+'</div>';
+  if(ped) b+='<div style="font-size:12.5px;background:#FEF2F2;color:#991B1B;padding:6px 8px;border-radius:8px;margin-top:6px">🔁 '+cronoEsc(CRONO_TIPOS_PEDIDO[ped.tipo]||ped.tipo)+(ped.conNombre?' (con '+cronoEsc(ped.conNombre)+')':'')+': '+cronoEsc(ped.motivo)
+    +'<div style="font-size:11px;color:#6B7280">Pidió '+cronoEsc(ped.creadoPor&&ped.creadoPor.nombre||'')+(ped.creadoEn?' · '+cronoEsc(cronoFechaBA(ped.creadoEn).txt):'')+'</div></div>';
+  cronoPedidosDe(a.id).filter(function(x){ return x.estado==='sin_cambio'; }).forEach(function(x){
+    b+='<div style="font-size:12px;background:#F3F4F6;padding:6px 8px;border-radius:8px;margin-top:6px">Pedido sin cambio: '+cronoEsc(x.motivo)+'<br><b>Respuesta:</b> '+cronoEsc(x.respuesta)+'</div>';
+  });
+  if(cerrada) b+='<div style="font-size:12px;color:#6B7280;margin-top:6px">🔒 Actividad cerrada'+(editable?' (podés cambiarla con motivo)':'')+'</div>';
+  var btns=[], id=cronoEsc(a.id);
+  if(esMia&&!cerrada&&est==='pendiente') btns.push(cronoBtn('✅ Acepto',"cronoAccionAceptar('"+id+"','persona')",'background:#16A34A;color:#fff;border-color:#16A34A'));
+  if(puede&&editable&&est==='pendiente') btns.push(cronoBtn('✅ Aceptado, me lo confirmó',"cronoAccionAceptar('"+id+"','lider')"));
+  if(puede&&editable&&ped){
+    btns.push(cronoBtn('🔁 Resolver con cambio',"cronoAccionResolverCon('"+cronoEsc(ped.id)+"')"));
+    btns.push(cronoBtn('Resolver sin cambio',"cronoAccionResolverSin('"+cronoEsc(ped.id)+"')"));
+  }
+  if(ped&&cronoPuedeRetirar(ped)&&!cerrada) btns.push(cronoBtn('Retirar mi pedido',"cronoAccionRetirar('"+cronoEsc(ped.id)+"')"));
+  if(!ped&&!cerrada&&(esMia||(!puede&&cronoSoyDelEquipoDeTarea(p)))) btns.push(cronoBtn('🔁 Pedir un cambio',"cronoAbrirPedido('"+cronoEsc(a.actId)+"','"+cronoEsc(a.puestoId)+"','"+id+"')"));
+  if(puede&&editable&&!ped){
+    btns.push(cronoBtn('↔️ Reemplazar',"cronoAbrirAsignar('"+cronoEsc(a.actId)+"','"+cronoEsc(a.puestoId)+"',{reemplazar:'"+id+"'})"));
+    btns.push(cronoBtn('🗑 Quitar',"cronoAccionQuitar('"+id+"')",'color:#B91C1C'));
+  }
+  b+='<div style="display:flex;flex-wrap:wrap;gap:6px;margin-top:12px">'+(btns.length?btns.join(''):'<span style="font-size:12px;color:#9CA3AF">Solo lectura.</span>')+'</div>';
+  cronoModal(cronoEsc(p.nombre), b);
+}
+function cronoAbrirPedidoAbierto(pedId){
+  var ped=cronoPedido(pedId); if(!ped) return;
+  if(ped.asigId){ return cronoAbrirAsig(ped.asigId); }
+  var act=cronoActDe(ped.actId), p=cronoTarea(ped.puestoId)||{nombre:''};
+  var puede=cronoPuedeAsignarTarea(p), editable=!cronoActCerrada(act.fecha)||cronoPuedeEditarCerrada();
+  var b='<div style="font-size:12.5px;color:#6B7280">'+cronoEsc(cronoActTitulo(act))+'</div>'
+    +'<div style="font-size:12.5px;background:#FEF2F2;color:#991B1B;padding:6px 8px;border-radius:8px;margin-top:6px">🔁 '+cronoEsc(CRONO_TIPOS_PEDIDO[ped.tipo]||ped.tipo)+': '+cronoEsc(ped.motivo)
+    +'<div style="font-size:11px;color:#6B7280">Pidió '+cronoEsc(ped.creadoPor&&ped.creadoPor.nombre||'')+'</div></div>';
+  var btns=[];
+  if(puede&&editable&&ped.estado==='pendiente'){ btns.push(cronoBtn('🔁 Resolver con cambio',"cronoAccionResolverCon('"+cronoEsc(ped.id)+"')")); btns.push(cronoBtn('Resolver sin cambio',"cronoAccionResolverSin('"+cronoEsc(ped.id)+"')")); }
+  if(cronoPuedeRetirar(ped)) btns.push(cronoBtn('Retirar mi pedido',"cronoAccionRetirar('"+cronoEsc(ped.id)+"')"));
+  b+='<div style="display:flex;flex-wrap:wrap;gap:6px;margin-top:12px">'+btns.join('')+'</div>';
+  cronoModal('Pedido · '+cronoEsc(p.nombre), b);
+}
+async function cronoAccionAceptar(asigId, por){
+  var a=cronoAsig(asigId); if(!a) return;
+  var act=cronoActDe(a.actId), p=cronoTarea(a.puestoId);
+  if(por==='lider'&&!cronoPuedeAsignarTarea(p)){ alert('No tenés permiso.'); return; }
+  if(por==='persona'&&!cronoMismoId(a.personaId,cronoMiMemberId())){ alert('Esta tarea no está asignada a vos.'); return; }
+  if(cronoEstadoAsig(a)!=='pendiente'){ alert('Esta asignación ya no está pendiente de aceptar.'); cronoRefrescar(); return; }
+  var cer=por==='lider'?await cronoChequearCierre(act):(cronoActCerrada(act.fecha)?null:{motivo:''});
+  if(!cer){ if(por==='persona') alert('Esta actividad ya está cerrada.'); return; }
+  return cronoEjecutar(function(){ return cronoAceptar(act, a, por, cer); }, '✅ Aceptado');
+}
+async function cronoAccionQuitar(asigId){
+  var a=cronoAsig(asigId); if(!a) return;
+  var act=cronoActDe(a.actId);
+  if(!cronoPuedeAsignarTarea(cronoTarea(a.puestoId))){ alert('No tenés permiso.'); return; }
+  if(!confirm('¿Quitar a '+cronoNombreAsig(a)+' de esta tarea?')) return;
+  var cer=await cronoChequearCierre(act); if(!cer) return;
+  return cronoEjecutar(function(){ return cronoQuitarAsig(act, a, cer); }, '✅ Quitado');
+}
+async function cronoAccionRetirar(pedId){
+  var ped=cronoPedido(pedId); if(!ped||!cronoPuedeRetirar(ped)) return;
+  var act=cronoActDe(ped.actId);
+  if(cronoActCerrada(act.fecha)){ alert('Esta actividad ya está cerrada.'); return; }
+  if(!confirm('¿Retirar tu pedido de cambio?')) return;
+  return cronoEjecutar(function(){ return cronoRetirarPedido(act, ped, {motivo:''}); }, '✅ Pedido retirado');
+}
+function cronoAccionResolverCon(pedId){
+  var ped=cronoPedido(pedId); if(!ped) return;
+  return cronoAbrirAsignar(ped.actId, ped.puestoId, {pedidoId:ped.id});
+}
+async function cronoAccionResolverSin(pedId){
+  var ped=cronoPedido(pedId); if(!ped) return;
+  var act=cronoActDe(ped.actId);
+  if(!cronoPuedeAsignarTarea(cronoTarea(ped.puestoId))){ alert('No tenés permiso.'); return; }
+  var cer=await cronoChequearCierre(act); if(!cer) return;
+  var resp=await saPedirMotivo('Resolver sin cambio','Respuesta para quien pidió (por ejemplo, "No hay reemplazo disponible ese día"). Mínimo '+COMENT_MIN+' caracteres.',COMENT_MIN);
+  if(resp===null) return;
+  return cronoEjecutar(function(){ return cronoResolverSinCambio(act, ped, resp, cer); }, '✅ Pedido resuelto sin cambio');
+}
+// Pedir un cambio: tipo, con quién (si corresponde) y motivo de al menos COMENT_MIN caracteres
+function cronoAbrirPedido(actId, puestoId, asigId){
+  var act=cronoActDe(actId), p=cronoTarea(puestoId); if(!p) return;
+  if(cronoActCerrada(act.fecha)){ alert('Esta actividad ya está cerrada.'); return; }
+  var a=asigId?cronoAsig(asigId):null;
+  var tipos=a?['no_puedo','cambiar_con','falta_alguien','otro']:['falta_alguien','otro'];
+  var eq=cronoEquipoTarea(p).map(cronoMiembro).filter(function(m){ return m&&!(a&&cronoMismoId(m.id,a.personaId)); }).sort(function(x,y){ return fullName(x).localeCompare(fullName(y)); });
+  var b='<div style="font-size:12.5px;color:#6B7280;margin-bottom:8px">'+cronoEsc(cronoActTitulo(act))+(a?' · '+cronoEsc(cronoNombreAsig(a)):'')+'</div>'
+    +'<label style="font-size:13px;font-weight:600">Tipo</label><select id="crono-ped-tipo" style="width:100%;padding:7px;border:1.5px solid #E5E7EB;border-radius:8px;margin:4px 0 8px" onchange="document.getElementById(\'crono-ped-con-w\').style.display=this.value===\'cambiar_con\'?\'block\':\'none\'">'
+    +tipos.map(function(t){ return '<option value="'+t+'">'+cronoEsc(CRONO_TIPOS_PEDIDO[t])+'</option>'; }).join('')+'</select>'
+    +'<div id="crono-ped-con-w" style="display:none"><label style="font-size:13px;font-weight:600">¿Con quién?</label><select id="crono-ped-con" style="width:100%;padding:7px;border:1.5px solid #E5E7EB;border-radius:8px;margin:4px 0 8px"><option value="">(sin definir)</option>'
+    +eq.map(function(m){ return '<option value="'+cronoEsc(m.id)+'">'+cronoEsc(fullName(m))+'</option>'; }).join('')+'</select></div>'
+    +'<label style="font-size:13px;font-weight:600">Motivo</label><textarea id="crono-ped-motivo" style="width:100%;box-sizing:border-box;padding:8px;border:1.5px solid #E5E7EB;border-radius:8px;min-height:70px;margin-top:4px"></textarea>'
+    +'<div id="crono-ped-err" style="display:none;font-size:12.5px;color:#DC2626;margin-top:4px"></div>'
+    +'<div style="display:flex;justify-content:flex-end;gap:8px;margin-top:10px">'+cronoBtn('Cancelar','cronoCerrarModal()')
+    +'<button class="btn btn-sm btn-primary" onclick="cronoEnviarPedido(\''+cronoEsc(actId)+'\',\''+cronoEsc(puestoId)+'\','+(a?'\''+cronoEsc(a.id)+'\'':'null')+')">Enviar pedido</button></div>';
+  cronoModal('Pedir un cambio · '+cronoEsc(p.nombre), b);
+}
+function cronoEnviarPedido(actId, puestoId, asigId){
+  var tipo=document.getElementById('crono-ped-tipo').value, motivo=String(document.getElementById('crono-ped-motivo').value||'').trim();
+  var con=tipo==='cambiar_con'?(document.getElementById('crono-ped-con')||{}).value:'';
+  if(motivo.length<COMENT_MIN){ var e=document.getElementById('crono-ped-err'); e.textContent='El motivo es obligatorio y debe tener al menos '+COMENT_MIN+' caracteres.'; e.style.display='block'; return; }
+  var act=cronoActDe(actId), a=asigId?cronoAsig(asigId):null;
+  if(a&&cronoPedidoAbierto(a.id)){ alert('Ya hay un pedido de cambio abierto para esta asignación.'); return; }
+  return cronoEjecutar(function(){ return cronoCrearPedido(act, puestoId, a, {tipo:tipo, motivo:motivo, conPersonaId:con||null}, {motivo:''}); }, '✅ Pedido enviado');
+}
+
+// ── Historial de una actividad (fecha, hora de Buenos Aires, usuario y qué cambió) ──
+var CRONO_ACCIONES={asig_crear:'Asignó', asig_quitar:'Quitó', asig_cambiar:'Reemplazó', acept_persona:'Aceptó', acept_lider:'Marcó aceptado (me lo confirmó)',
+  pedido_crear:'Pidió un cambio', pedido_con_cambio:'Resolvió el pedido con cambio', pedido_sin_cambio:'Resolvió el pedido sin cambio', pedido_retirar:'Retiró el pedido'};
+function cronoTextoLog(l){
+  var acc=l.accion==='cerrada_editar'?(CRONO_ACCIONES[l.sub]||l.sub||'Cambio')+' (actividad cerrada)':(CRONO_ACCIONES[l.accion]||l.accion);
+  var d=l.despues||{}, a=l.antes||{}, partes=[];
+  var tarea=d.tarea||a.tarea; if(tarea) partes.push(tarea);
+  if((l.accion==='asig_cambiar'||l.sub==='asig_cambiar'||l.accion==='pedido_con_cambio'||l.sub==='pedido_con_cambio')&&a.persona) partes.push(a.persona+' → '+(d.persona||''));
+  else if(d.persona||a.persona) partes.push(d.persona||a.persona);
+  if(d.tipo) partes.push(d.tipo+(d.con?' (con '+d.con+')':''));
+  if(d.respuesta) partes.push('Respuesta: '+d.respuesta);
+  if(l.motivo) partes.push('Motivo: '+l.motivo);
+  return acc+(partes.length?': '+partes.join(' · '):'');
+}
+function cronoAbrirHistorial(actId){
+  var act=cronoActDe(actId);
+  var logs=(S.crono.log||[]).filter(function(l){ return l&&l.actId===actId; }).sort(function(a,b){ return (b.en||0)-(a.en||0); });
+  var b='<div style="font-size:12.5px;color:#6B7280;margin-bottom:8px">'+cronoEsc(cronoActTitulo(act))+'</div>';
+  b+=logs.length?logs.map(function(l){
+    return '<div style="border-top:1px solid #F1F5F9;padding:6px 0;font-size:12.5px"><div style="color:#6B7280;font-size:11.5px">'+cronoEsc(cronoFechaBA(l.en||l._ts).txt)+' · '+cronoEsc(l.por&&l.por.nombre||'')+'</div>'+cronoEsc(cronoTextoLog(l))+'</div>';
+  }).join(''):'<div style="font-size:13px;color:#9CA3AF">Todavía no hay cambios.</div>';
+  cronoModal('📜 Historial', b);
+}
+
+// ── Compartir por WhatsApp (lo de Adoración): los opcionales vacíos no se muestran; los obligatorios vacíos dicen "a confirmar" ──
+function cronoTextoWA(act){
+  var l=['*'+cronoActTitulo(act)+'*', '🎵 '+((cronoProposito(cronoPropAdoracionId())||{}).nombre||'Adoración')];
+  cronoTareasAdoracion(act.actId).forEach(function(p){
+    var as=cronoAsigsTarea(act.actId, p.id);
+    if(!as.length){ if(p.obligatorio&&act.tipo==='celebracion') l.push('• '+p.nombre+': a confirmar'); return; }
+    l.push('• '+p.nombre+': '+as.map(cronoNombreAsig).join(', '));
+  });
+  return l.join('\n');
+}
+function cronoCompartirWA(actId){ window.open('https://wa.me/?text='+encodeURIComponent(cronoTextoWA(cronoActDe(actId))),'_blank'); }
+
+// ── Alta de Eventos: qué eventos de la Agenda (habituales y especiales) tienen involucrados ──
+function cronoEventosElegibles(){
+  var hoy=cronoHoyBA(), cfg=cronoConfig();
+  var marcados=(cfg.eventosCelebracion||[]).concat(cfg.eventosActividad||[]).map(String);
+  return (S.eventos||[]).filter(function(e){
+    if(!e||e.estado==='Cancelado'||e.origenTipo) return false; // las reuniones de Grupos y NG no
+    if(marcados.indexOf(String(e.id))>=0) return true;
+    if(e.tipoActividad==='especial') return String(e.fechaFin||e.fecha||'')>=hoy;
+    return e.tipoActividad==='habitual';
+  }).sort(function(a,b){ return String(a.titulo||'').localeCompare(String(b.titulo||'')); });
+}
+function cronoRenderAlta(){
+  var el=document.getElementById('crono-content'); if(!el) return;
+  if(!canCronoAltaEventos()){ cronoUI.pantalla='involucrados'; return cronoRender(); }
+  var cfg=cronoConfig(), cel=(cfg.eventosCelebracion||[]).map(String), otros=(cfg.eventosActividad||[]).map(String);
+  var evs=cronoEventosElegibles();
+  var h='<div style="display:flex;align-items:center;gap:8px;margin-bottom:10px"><button class="btn btn-sm" onclick="cronoIr(\'involucrados\')">◀ Volver</button>'
+    +'<div style="font-size:18px;font-weight:700;color:#1F4E79">📅 Alta de Eventos</div></div>';
+  h+='<div style="'+CRONO_CARD+';font-size:12.5px;color:#6B7280">Marcá los eventos de la Agenda que tienen involucrados. Cada fecha de un evento marcado aparece en Involucrados Actividades. '
+    +'Una <b>Celebración</b> usa el mismo id que Asistencia Celebraciones. La Agenda no se modifica.</div>';
+  function seccion(titulo, lista){
+    var s='<div style="'+CRONO_CARD+'"><div style="font-weight:700;color:#1F4E79;margin-bottom:6px">'+titulo+'</div>';
+    if(!lista.length) return s+'<div style="font-size:13px;color:#6B7280">No hay eventos.</div></div>';
+    lista.forEach(function(e){
+      var id=String(e.id), on=cel.indexOf(id)>=0||otros.indexOf(id)>=0;
+      var tipo=cel.indexOf(id)>=0?'celebracion':otros.indexOf(id)>=0?'evento':(e.tipoActividad==='habitual'?'celebracion':'evento');
+      s+='<div style="display:flex;flex-wrap:wrap;align-items:center;gap:8px;padding:5px 0;border-top:1px solid #F1F5F9;font-size:13px">'
+        +'<label style="display:flex;align-items:center;gap:8px;flex:1;min-width:220px"><input type="checkbox" class="crono-cfg-ev" value="'+cronoEsc(id)+'"'+(on?' checked':'')+'>'
+        +'<span><b>'+cronoEsc(e.titulo)+'</b>'+(e.hora?' · 🕐 '+cronoEsc(e.hora):' · ⚠️ sin hora')
+        +(e.tipoActividad==='especial'?' · '+cronoEsc(fmtAA(e.fecha||''))+(e.fechaFin&&e.fechaFin!==e.fecha?' al '+cronoEsc(fmtAA(e.fechaFin)):''):'')
+        +(e.estado==='Inactivo'?' · ⏸ pausado':'')+'</span></label>'
+        +'<select class="crono-cfg-tipo" data-id="'+cronoEsc(id)+'" style="padding:4px 6px;border:1.5px solid #E5E7EB;border-radius:8px;font-size:12.5px">'
+        +'<option value="celebracion"'+(tipo==='celebracion'?' selected':'')+'>⛪ Celebración</option><option value="evento"'+(tipo==='evento'?' selected':'')+'>📅 Evento</option></select></div>';
+    });
+    return s+'</div>';
+  }
+  h+=seccion('🔁 Habituales', evs.filter(function(e){ return e.tipoActividad!=='especial'; }));
+  h+=seccion('📅 Especiales', evs.filter(function(e){ return e.tipoActividad==='especial'; }));
+  cel.concat(otros).filter(function(id){ return !evs.some(function(e){ return String(e.id)===id; }); }).forEach(function(id){
+    h+='<div style="font-size:12px;color:#B91C1C;margin-bottom:6px">⚠️ El evento '+cronoEsc(id)+' está marcado pero ya no está en la Agenda (no se borra solo; se quita al guardar).</div>';
+  });
+  h+='<div style="display:flex;gap:8px;justify-content:flex-end">'+cronoBtn('Cancelar',"cronoIr('involucrados')")
+    +'<button class="btn btn-primary btn-sm" onclick="cronoGuardarAltaUI(this)">💾 Guardar</button></div>';
+  el.innerHTML=h;
+}
+async function cronoGuardarAltaUI(btn){
+  if(!canCronoAltaEventos()){ alert('No tenés permiso para elegir los eventos.'); return; }
+  var cel=[], otros=[];
+  [].slice.call(document.querySelectorAll('.crono-cfg-ev')).forEach(function(c){
+    if(!c.checked) return;
+    var ev=(S.eventos||[]).find(function(e){ return String(e.id)===c.value; }), id=ev?ev.id:c.value;
+    var sel=document.querySelector('.crono-cfg-tipo[data-id="'+c.value+'"]');
+    if(sel&&sel.value==='evento') otros.push(id); else cel.push(id);
+  });
+  // Aviso (no bloquea): eventos que se desmarcan y ya tienen asignaciones (los datos quedan guardados)
+  var cfg=cronoConfig(), antes=(cfg.eventosCelebracion||[]).concat(cfg.eventosActividad||[]).map(String), ahora=cel.concat(otros).map(String);
+  var conDatos=antes.filter(function(id){ return ahora.indexOf(id)===-1&&(S.crono.acts||[]).some(function(a){ return a&&String(a.eventoId)===id&&cronoAsigsAct(a.id).length; }); });
+  if(conDatos.length&&!confirm('Hay eventos que dejás de mostrar y ya tienen asignaciones. Las asignaciones no se borran: solo dejan de verse. ¿Seguir?')) return;
   if(btn) btn.disabled=true;
   try{
-    await cronoGuardarConfig({eventosCelebracion:ids},{accion:'config_celebraciones'});
-    if(typeof showToast==='function') showToast('✅ Celebraciones guardadas','#16A34A');
+    await cronoGuardarConfig({eventosCelebracion:cel, eventosActividad:otros},{accion:'config_eventos'});
+    if(typeof showToast==='function') showToast('✅ Eventos guardados','#16A34A');
+    cronoUI.pantalla='involucrados';
   }catch(e){
-    console.error('cronoGuardarCelebracionesUI', e);
+    console.error('cronoGuardarAltaUI', e);
     alert('No se pudo guardar en la nube. No se cambió nada. Verificá tu conexión e intentá de nuevo.');
+    if(btn) btn.disabled=false;
+    return; // se queda en la pantalla con lo marcado, para reintentar
   }
-  cronoRenderInicio();
+  cronoRefrescar();
 }
+
+// ── ⚙️ Tareas: agregar, editar, reordenar; quitar = eliminar si nunca se usó, inactivar si ya tiene asignaciones ──
+function cronoTareaUsada(id){
+  if((S.crono.asig||[]).some(function(a){ return a&&cronoMismoId(a.puestoId,id); })) return true;
+  if((S.crono.pedidos||[]).some(function(a){ return a&&cronoMismoId(a.puestoId,id); })) return true;
+  return (S.crono.log||[]).some(function(l){ return l&&l.entidad===CRONO_K.asig&&((l.despues&&cronoMismoId(l.despues.puestoId,id))||(l.antes&&cronoMismoId(l.antes.puestoId,id))); });
+}
+function cronoRenderTareas(){
+  var el=document.getElementById('crono-content'); if(!el) return;
+  if(!canCronoConfig()){ cronoUI.pantalla='involucrados'; return cronoRender(); }
+  var ps=cronoTareasOrdenadas(), adorId=cronoPropAdoracionId(), cfg=cronoConfig();
+  var h='<div style="display:flex;align-items:center;gap:8px;margin-bottom:10px;flex-wrap:wrap"><button class="btn btn-sm" onclick="cronoIr(\'involucrados\')">◀ Volver</button>'
+    +'<div style="font-size:18px;font-weight:700;color:#1F4E79;margin-right:auto">⚙️ Tareas</div>'
+    +'<button class="btn btn-primary btn-sm" onclick="cronoTareaForm(null)">＋ Agregar tarea</button></div>';
+  h+='<div style="'+CRONO_CARD+';font-size:13px"><b>Propósito del módulo Adoración:</b> <select id="crono-prop-ador" onchange="cronoGuardarPropAdoracion(this.value)" style="padding:4px 6px;border:1.5px solid #E5E7EB;border-radius:8px">'
+    +'<option value="">'+(adorId!==null&&!cfg.propositoAdoracionId?'(automático: '+cronoEsc((cronoProposito(adorId)||{}).nombre)+')':'(elegir)')+'</option>'
+    +(S.ministerios||[]).filter(Boolean).map(function(m){ return '<option value="'+cronoEsc(m.id)+'"'+(cronoMismoId(cfg.propositoAdoracionId,m.id)?' selected':'')+'>'+cronoEsc(m.nombre)+'</option>'; }).join('')
+    +'</select><div style="font-size:12px;color:#6B7280;margin-top:4px">En Adoración se ven solo las tareas de este Propósito y de sus Áreas.</div></div>';
+  h+='<div style="'+CRONO_CARD+'">';
+  if(!ps.length) h+='<div style="font-size:13px;color:#6B7280">Todavía no hay tareas.</div>';
+  else h+='<div style="overflow-x:auto"><table style="width:100%;border-collapse:collapse;font-size:13px"><thead><tr style="text-align:left;color:#6B7280">'
+    +'<th style="padding:4px 6px">Orden</th><th style="padding:4px 6px">Tarea</th><th style="padding:4px 6px">Responsable</th><th style="padding:4px 6px">Personas</th><th style="padding:4px 6px">Obligatorio</th><th style="padding:4px 6px">Plantillas</th><th style="padding:4px 6px">Estado</th><th></th></tr></thead><tbody>'
+    +ps.map(function(p,i){
+      var id=cronoEsc(p.id);
+      return '<tr style="border-top:1px solid #E5E7EB'+(p.activo===false?';color:#9CA3AF':'')+'"><td style="padding:4px 6px;white-space:nowrap">'
+        +(i>0?'<button class="btn btn-sm" style="padding:1px 6px" onclick="cronoTareaMover(\''+id+'\',-1)">▲</button>':'')
+        +(i<ps.length-1?'<button class="btn btn-sm" style="padding:1px 6px" onclick="cronoTareaMover(\''+id+'\',1)">▼</button>':'')+'</td>'
+        +'<td style="padding:4px 6px"><b>'+cronoEsc(p.nombre)+'</b>'+(p.llevaTitulo?' · con título':'')+(cronoTareaEsAdoracion(p)?' <span style="font-size:11px;color:#7C3AED">Adoración</span>':'')+'</td>'
+        +'<td style="padding:4px 6px">'+cronoEsc(cronoRespNombre(p))+'</td><td style="padding:4px 6px">'+(p.cantidad==='varias'?'varias':'1')+'</td>'
+        +'<td style="padding:4px 6px">'+(p.obligatorio?'Sí':'No')+'</td><td style="padding:4px 6px">'+cronoEsc((p.plantillas||[]).join(', '))+'</td>'
+        +'<td style="padding:4px 6px">'+(p.activo===false?'Inactiva':'Activa')+'</td>'
+        +'<td style="padding:4px 6px;white-space:nowrap"><button class="btn btn-sm" onclick="cronoTareaForm(\''+id+'\')">✏️</button>'
+        +(p.activo===false?'<button class="btn btn-sm" onclick="cronoTareaActivar(\''+id+'\')">▶ Activar</button>':'<button class="btn btn-sm" title="Quitar" onclick="cronoTareaQuitar(\''+id+'\')">🗑</button>')+'</td></tr>';
+    }).join('')+'</tbody></table></div>';
+  el.innerHTML=h+'</div>';
+}
+async function cronoGuardarPropAdoracion(v){
+  if(!canCronoConfig()) return;
+  var m=(S.ministerios||[]).find(function(x){ return x&&String(x.id)===String(v); });
+  try{ await cronoGuardarConfig({propositoAdoracionId:m?m.id:null},{accion:'config_proposito'}); if(typeof showToast==='function') showToast('✅ Guardado','#16A34A'); }
+  catch(e){ console.error(e); alert('No se pudo guardar en la nube. No se cambió nada.'); }
+  cronoRefrescar();
+}
+function cronoTareaForm(id){
+  if(!canCronoConfig()) return;
+  var p=id?cronoTarea(id):null;
+  if(id&&!p) return;
+  p=p||{nombre:'', respTipo:'area', respId:null, cantidad:'una', obligatorio:false, llevaTitulo:false, plantillas:['celebracion']};
+  var opts='<option value="">(elegir)</option>'+(S.ministerios||[]).filter(Boolean).map(function(m){
+    var s='<option value="proposito:'+cronoEsc(m.id)+'"'+(p.respTipo==='proposito'&&cronoMismoId(p.respId,m.id)?' selected':'')+'>Propósito '+cronoEsc(m.nombre)+'</option>';
+    (S.areasServicio||[]).filter(function(a){ return a&&cronoMismoId(a.propositoId,m.id); }).forEach(function(a){
+      s+='<option value="area:'+cronoEsc(a.id)+'"'+(p.respTipo==='area'&&cronoMismoId(p.respId,a.id)?' selected':'')+'>&nbsp;&nbsp;Área '+cronoEsc(a.nombre)+'</option>';
+    });
+    return s;
+  }).join('');
+  var inp='width:100%;box-sizing:border-box;padding:7px;border:1.5px solid #E5E7EB;border-radius:8px;margin:4px 0 8px';
+  var b='<label style="font-size:13px;font-weight:600">Nombre</label><input id="crono-t-nombre" value="'+cronoEsc(p.nombre)+'" style="'+inp+'">'
+    +'<label style="font-size:13px;font-weight:600">Responsable (quién la asigna)</label><select id="crono-t-resp" style="'+inp+'">'+opts+'</select>'
+    +'<label style="font-size:13px;font-weight:600">Personas</label><select id="crono-t-cant" style="'+inp+'"><option value="una"'+(p.cantidad!=='varias'?' selected':'')+'>Una</option><option value="varias"'+(p.cantidad==='varias'?' selected':'')+'>Varias</option></select>'
+    +'<label style="display:block;font-size:13px;margin:2px 0"><input type="checkbox" id="crono-t-oblig"'+(p.obligatorio?' checked':'')+'> Obligatoria (cuenta en "Faltan")</label>'
+    +'<label style="display:block;font-size:13px;margin:2px 0"><input type="checkbox" id="crono-t-tit"'+(p.llevaTitulo?' checked':'')+'> Lleva título</label>'
+    +'<div style="font-size:13px;font-weight:600;margin-top:6px">Plantillas</div>'
+    +'<label style="font-size:13px;margin-right:12px"><input type="checkbox" class="crono-t-pl" value="celebracion"'+((p.plantillas||[]).indexOf('celebracion')>=0?' checked':'')+'> Celebración</label>'
+    +'<label style="font-size:13px"><input type="checkbox" class="crono-t-pl" value="ensayo"'+((p.plantillas||[]).indexOf('ensayo')>=0?' checked':'')+'> Ensayo</label>'
+    +'<div style="display:flex;justify-content:flex-end;gap:8px;margin-top:12px">'+cronoBtn('Cancelar','cronoCerrarModal()')
+    +'<button class="btn btn-sm btn-primary" onclick="cronoTareaGuardar('+(id?'\''+cronoEsc(id)+'\'':'null')+')">💾 Guardar</button></div>';
+  cronoModal(id?'Editar tarea':'Nueva tarea', b);
+}
+async function cronoTareaGuardar(id){
+  var nombre=String(document.getElementById('crono-t-nombre').value||'').trim();
+  var resp=String(document.getElementById('crono-t-resp').value||'');
+  if(nombre.length<2){ alert('Escribí el nombre de la tarea.'); return; }
+  if(!resp){ alert('Elegí el responsable.'); return; }
+  if((S.crono.puestos||[]).some(function(x){ return x&&x.activo!==false&&!cronoMismoId(x.id,id)&&normName(x.nombre)===normName(nombre); })){ alert('Ya hay una tarea activa con ese nombre.'); return; }
+  var tipo=resp.split(':')[0], rid=resp.slice(tipo.length+1);
+  var obj=tipo==='proposito'?cronoProposito(rid):cronoArea(rid);
+  var reg={nombre:nombre, respTipo:tipo, respId:obj?obj.id:rid, cantidad:document.getElementById('crono-t-cant').value,
+    obligatorio:document.getElementById('crono-t-oblig').checked, llevaTitulo:document.getElementById('crono-t-tit').checked,
+    plantillas:[].slice.call(document.querySelectorAll('.crono-t-pl')).filter(function(c){ return c.checked; }).map(function(c){ return c.value; })};
+  if(id) reg.id=id;
+  else { reg.id=cronoNuevoId('cp'); reg.activo=true; reg.orden=(cronoTareasOrdenadas().reduce(function(m,x){ return Math.max(m,Number(x.orden)||0); },0))+1; }
+  return cronoEjecutar(function(){ return cronoGuardar(CRONO_K.puestos, reg, {accion:id?'config_tarea_editar':'config_tarea_crear'}); }, '✅ Tarea guardada');
+}
+async function cronoTareaMover(id, dir){
+  if(!canCronoConfig()) return;
+  var ps=cronoTareasOrdenadas(), i=ps.findIndex(function(x){ return cronoMismoId(x.id,id); }), j=i+dir;
+  if(i<0||j<0||j>=ps.length) return;
+  // Se renumera todo (1, 2, 3…) para que el orden quede firme aunque hubiera números repetidos
+  var nuevo=ps.slice(); var t=nuevo[i]; nuevo[i]=nuevo[j]; nuevo[j]=t;
+  var ops=[]; nuevo.forEach(function(p,k){ if(Number(p.orden)!==k+1) ops.push({clave:CRONO_K.puestos, registro:{id:p.id, orden:k+1}}); });
+  if(!ops.length) return;
+  try{ await cronoLote(ops, [{accion:'config_tarea_mover', entidad:CRONO_K.puestos, entidadId:String(id), despues:{tarea:t.nombre, puestoId:t.id, dir:dir}}]); }
+  catch(e){ cronoAvisarError(e); }
+  cronoRefrescar();
+}
+async function cronoTareaQuitar(id){
+  if(!canCronoConfig()) return;
+  var p=cronoTarea(id); if(!p) return;
+  if(cronoTareaUsada(id)){
+    if(!confirm('"'+p.nombre+'" ya tiene asignaciones: no se puede eliminar. ¿Inactivarla? (deja de proponerse; lo cargado se conserva)')) return;
+    return cronoEjecutar(function(){ return cronoGuardar(CRONO_K.puestos, {id:p.id, activo:false}, {accion:'config_tarea_inactivar'}); }, '✅ Tarea inactivada');
+  }
+  if(!confirm('¿Eliminar la tarea "'+p.nombre+'"? Nunca se usó.')) return;
+  return cronoEjecutar(function(){ return cronoQuitar(CRONO_K.puestos, p.id, {accion:'config_tarea_eliminar'}); }, '✅ Tarea eliminada');
+}
+async function cronoTareaActivar(id){
+  if(!canCronoConfig()) return;
+  return cronoEjecutar(function(){ return cronoGuardar(CRONO_K.puestos, {id:id, activo:true}, {accion:'config_tarea_activar'}); }, '✅ Tarea activada');
+}
+
+// ── 🎵 Mis tareas (Inicio): solo con el módulo activo (Super Admin también inactivo, para probar) y si la persona tiene algo ──
+function cronoMisTareasDatos(){
+  if(!S.crono) cronoCargarLS();
+  var me=cronoMiMemberId(), hoy=cronoHoyBA(), uid=(typeof currentUser!=='undefined'&&currentUser)?currentUser.id:null;
+  var items=[];
+  if(me!==null) (S.crono.asig||[]).forEach(function(a){
+    if(!a||!cronoMismoId(a.personaId,me)) return;
+    var act=cronoActInfo(a.actId); if(!act.fecha||act.fecha<hoy) return;
+    if(a.vigente===false){
+      // reemplazada por un pedido con cambio: se informa el resultado
+      var pc=cronoPedidosDe(a.id).find(function(p){ return p.estado==='con_cambio'; });
+      if(pc) items.push({tipo:'reemplazo', a:a, act:act, ped:pc});
+      return;
+    }
+    items.push({tipo:'asig', a:a, act:act});
+  });
+  // Pedidos que hice yo sobre tareas que no son mías (desde la vista del equipo): veo la resolución
+  (S.crono.pedidos||[]).forEach(function(p){
+    if(!p||!p.creadoPor||!cronoMismoId(p.creadoPor.userId,uid)) return;
+    var a=p.asigId?cronoAsig(p.asigId):null;
+    if(a&&cronoMismoId(a.personaId,me)) return;
+    var act=cronoActInfo(p.actId); if(!act.fecha||act.fecha<hoy) return;
+    items.push({tipo:'pedido', ped:p, act:act});
+  });
+  return items.sort(function(x,y){ return (x.act.fecha+x.act.horario).localeCompare(y.act.fecha+y.act.horario); });
+}
+function renderHomeCronoMisTareas(){
+  var wrap=document.getElementById('home-crono-wrap'); if(!wrap) return;
+  try{
+    if(!(cronoModuloActivo()||isSuperAdmin())){ wrap.innerHTML=''; return; }
+    var items=cronoMisTareasDatos();
+    if(!items.length){ wrap.innerHTML=''; return; }
+    var h='<div class="card" style="border-left:4px solid #7C3AED;margin-bottom:1.25rem"><div class="card-title" style="margin:0 0 .6rem">🎵 Mis tareas</div>';
+    items.forEach(function(it){
+      var p=cronoTarea(it.a?it.a.puestoId:it.ped.puestoId)||{nombre:'(tarea)'};
+      h+='<div style="border-top:1px solid #F1F5F9;padding:7px 0;font-size:13px"><div style="color:#6B7280;font-size:12px">'+cronoEsc(cronoActTitulo(it.act))+'</div>';
+      if(it.tipo==='asig'){
+        var est=cronoEstadoAsig(it.a), ped=cronoPedidoAbierto(it.a.id), cerr=cronoActCerrada(it.act.fecha), id=cronoEsc(it.a.id);
+        h+='<div style="display:flex;flex-wrap:wrap;align-items:center;gap:6px"><b>'+cronoEsc(p.nombre)+'</b> '+cronoBadge(est);
+        if(!cerr&&est==='pendiente') h+=cronoBtn('✅ Acepto',"cronoAccionAceptar('"+id+"','persona')",'background:#16A34A;color:#fff;border-color:#16A34A');
+        if(!cerr&&!ped) h+=cronoBtn('🔁 Pedir un cambio',"cronoAbrirPedido('"+cronoEsc(it.a.actId)+"','"+cronoEsc(it.a.puestoId)+"','"+id+"')");
+        if(!cerr&&ped&&cronoPuedeRetirar(ped)) h+=cronoBtn('Retirar mi pedido',"cronoAccionRetirar('"+cronoEsc(ped.id)+"')");
+        h+='</div>';
+        cronoPedidosDe(it.a.id).filter(function(x){ return x.estado==='sin_cambio'; }).forEach(function(x){
+          h+='<div style="font-size:12px;color:#374151;background:#F3F4F6;padding:4px 8px;border-radius:8px;margin-top:4px">Tu pedido se resolvió sin cambio: '+cronoEsc(x.respuesta)+'</div>';
+        });
+      } else if(it.tipo==='reemplazo'){
+        var nueva=cronoAsig(it.ped.nuevaAsigId);
+        h+='<div><b>'+cronoEsc(p.nombre)+'</b> · <span style="color:#166534">Tu pedido se resolvió con cambio'+(nueva?': te reemplaza '+cronoEsc(cronoNombreAsig(nueva)):'')+'</span></div>';
+      } else {
+        var e=it.ped.estado, txt=e==='pendiente'?'Pendiente':e==='con_cambio'?'Resuelto con cambio':e==='sin_cambio'?'Resuelto sin cambio: '+(it.ped.respuesta||''):'Retirado';
+        h+='<div><b>Tu pedido · '+cronoEsc(p.nombre)+'</b> · '+cronoEsc(CRONO_TIPOS_PEDIDO[it.ped.tipo]||it.ped.tipo)+' — <span style="color:#374151">'+cronoEsc(txt)+'</span>'
+          +(e==='pendiente'&&cronoPuedeRetirar(it.ped)&&!cronoActCerrada(it.act.fecha)?' '+cronoBtn('Retirar',"cronoAccionRetirar('"+cronoEsc(it.ped.id)+"')"):'')+'</div>';
+      }
+      h+='</div>';
+    });
+    wrap.innerHTML=h+'</div>';
+  }catch(e){ console.warn('renderHomeCronoMisTareas', e); wrap.innerHTML=''; }
+}
+window.renderHomeCronoMisTareas=renderHomeCronoMisTareas;
 
 function canCelebCargar(){    return isSuperAdmin()||canEjecutar('celeb_cargar'); }
 function canCelebEditar(){    return isSuperAdmin()||canEjecutar('celeb_editar'); }

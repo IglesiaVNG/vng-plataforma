@@ -1214,12 +1214,12 @@ const MODULES_PERM=[
   {key:'adoracion', label:'Adoración · Cronograma de Celebraciones', icon:'🎵', screens:[
     {key:'crono_home_involucrados', label:'🏠 Botón "Involucrados" del Inicio (vista consolidada de todas las áreas, solo lectura)'},
     {key:'crono_home_orden',        label:'🏠 Botón "Orden" del Inicio (orden completo de todas las áreas, solo lectura)'},
-    {key:'crono_asignar_adoracion', label:'Asignar los puestos de Adoración y armar los ensayos (Líder Propósito: solo en el Propósito que lidera)'},
+    {key:'crono_asignar_adoracion', label:'Asignar las tareas de Adoración y armar los ensayos (Líder Propósito: solo en el Propósito que lidera)'},
     {key:'crono_asignar_conexion',  label:'Asignar Anfitriones, Mesa de Conexión y Recepción'},
     {key:'crono_asignar_pastoral',  label:'Asignar Mensaje, Anuncios y Momentos especiales'},
-    {key:'crono_asignar_compa',     label:'Asignar los puestos de Compañerismo (reservado para más adelante)'},
+    {key:'crono_asignar_compa',     label:'Asignar las tareas de Compañerismo (reservado para más adelante)'},
     {key:'crono_orden_editar',      label:'Editar el Orden de la celebración (momentos y canciones)'},
-    {key:'crono_config',            label:'⚙️ Configurar el módulo (puestos, celebraciones, orden habitual)'},
+    {key:'crono_config',            label:'⚙️ Configurar el módulo (tareas, celebraciones, orden habitual)'},
     {key:'crono_editar_cerrada',    label:'🔒 Editar una actividad ya cerrada (pide motivo y queda en el historial)'},
   ]},
   {key:'config', label:'Configuración', icon:'⚙️', screens:[
@@ -20922,6 +20922,9 @@ function renderHomeCumples(){
     } else {
       var parts=m.fnac.split('-');mes=parseInt(parts[1]);dia=parseInt(parts[2]);anio=parseInt(parts[0]);
     }
+    // Fecha imposible (ej. 00/00/38 o 15/22/08): no se muestra (antes daba "En -9 días" o una fecha corrida).
+    // Se valida contra un año bisiesto para no dejar afuera a quien cumple el 29/02.
+    if(!(mes>=1&&mes<=12&&dia>=1&&dia<=31&&anio>0&&new Date(2000,mes-1,dia).getDate()===dia)) return null;
     // Calculate age this year
     var edadEsteAnio=hoy.getFullYear()-anio;
 
@@ -20942,7 +20945,7 @@ function renderHomeCumples(){
       diff:diff,
       genero:m.genero
     };
-  }).filter(function(m){ return m.diff<=diasCumples; })
+  }).filter(function(m){ return m&&m.diff>=0&&m.diff<=diasCumples; })
     .sort(function(a,b){ return a.diff-b.diff; });
 
   if(!conCumple.length){
@@ -24949,7 +24952,7 @@ function cronoRenderInicio(){
   var card='background:#fff;border-radius:12px;padding:14px 16px;margin-bottom:12px;box-shadow:0 2px 10px rgba(0,0,0,0.08)';
   var h='<div style="'+card+';background:#FFFBEB;border:1px solid #FCD34D;color:#92400E;font-size:13px">'
     +'🚧 <b>Cronograma de Celebraciones en construcción</b> (subida 1.0 · Cimientos). Todavía no hay pantallas de uso: '
-    +'acá se configura qué eventos de la Agenda son celebraciones y se controla el catálogo de puestos.</div>';
+    +'acá se configura qué eventos de la Agenda son celebraciones y se controlan las tareas de los involucrados.</div>';
   // Celebraciones (eventos habituales de la Agenda)
   var habituales=(S.eventos||[]).filter(function(e){ return e&&e.estado!=='Cancelado'&&e.tipoActividad==='habitual'; })
     .sort(function(a,b){ return String(a.titulo||'').localeCompare(String(b.titulo||'')); });
@@ -24973,10 +24976,10 @@ function cronoRenderInicio(){
   h+='</div>';
   // Catálogo de puestos (solo lectura en la 1.0)
   var ps=(S.crono.puestos||[]).slice().sort(function(a,b){ return (Number(a.orden)||0)-(Number(b.orden)||0); });
-  h+='<div style="'+card+'"><div style="font-weight:700;color:#1F4E79;margin-bottom:6px">🎚 Catálogo de puestos ('+ps.length+')</div>';
-  if(!ps.length) h+='<div style="font-size:13px;color:#6B7280">Todavía no se cargó el catálogo.</div>';
+  h+='<div style="'+card+'"><div style="font-weight:700;color:#1F4E79;margin-bottom:6px">🎚 Involucrados por Tareas ('+ps.length+')</div>';
+  if(!ps.length) h+='<div style="font-size:13px;color:#6B7280">Todavía no se cargaron las tareas.</div>';
   else h+='<div style="overflow-x:auto"><table style="width:100%;border-collapse:collapse;font-size:13px"><thead><tr style="text-align:left;color:#6B7280">'
-    +'<th style="padding:4px 6px">#</th><th style="padding:4px 6px">Puesto</th><th style="padding:4px 6px">Responsable</th><th style="padding:4px 6px">Personas</th><th style="padding:4px 6px">Obligatorio</th><th style="padding:4px 6px">Plantillas</th><th style="padding:4px 6px">Estado</th></tr></thead><tbody>'
+    +'<th style="padding:4px 6px">#</th><th style="padding:4px 6px">Tarea</th><th style="padding:4px 6px">Responsable</th><th style="padding:4px 6px">Personas</th><th style="padding:4px 6px">Obligatorio</th><th style="padding:4px 6px">Plantillas</th><th style="padding:4px 6px">Estado</th></tr></thead><tbody>'
     +ps.map(function(p){ return '<tr style="border-top:1px solid #E5E7EB"><td style="padding:4px 6px">'+cronoEsc(p.orden)+'</td><td style="padding:4px 6px"><b>'+cronoEsc(p.nombre)+'</b>'+(p.llevaTitulo?' · con título':'')+'</td><td style="padding:4px 6px">'+cronoEsc(cronoRespNombre(p))+'</td><td style="padding:4px 6px">'+(p.cantidad==='varias'?'varias':'1')+'</td><td style="padding:4px 6px">'+(p.obligatorio?'Sí':'No')+'</td><td style="padding:4px 6px">'+cronoEsc((p.plantillas||[]).join(', '))+'</td><td style="padding:4px 6px">'+(p.activo===false?'Inactivo':'Activo')+'</td></tr>'; }).join('')
     +'</tbody></table></div>';
   h+='</div>';

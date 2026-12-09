@@ -548,6 +548,9 @@ window.fbUpload = async function(force) {
         await runTransaction(db, async (transaction) => {
           const snap = await transaction.get(docRef);
           const cloudData = snap.exists() ? snap.data() : {};
+          // Restauración (zzzzz5): si en la nube se restauró un respaldo que este dispositivo no vio,
+          // NO se sube nada (lo local volvería a pisar lo restaurado). Se limpia y se recarga.
+          if(Number(cloudData._restore_epoch||0) > Number(localStorage.getItem('_vng_restore_epoch')||0)) throw new Error('VNG_RESTAURADO:'+cloudData._restore_epoch);
           // Tombstones primero — el merge de datos necesita la lista ya unificada
           keys.forEach(function(k){
             if(TOMB_KEYS.includes(k) && cloudData[k]!==undefined){
@@ -598,6 +601,10 @@ window.fbUpload = async function(force) {
     return true;
   } catch(e) {
     console.error('Firebase upload error:', e);
+    if(e && String(e.message||'').indexOf('VNG_RESTAURADO:')===0 && typeof window.vngRestauracionDetectada==='function'){
+      window.vngRestauracionDetectada(Number(String(e.message).split(':')[1]));
+      throw e;
+    }
     window.showToast && window.showToast('⚠️ Error Firebase: ' + e.message, '#DC2626');
     throw e; // CRÍTICO: sin este throw, ningún catch() de las funciones de guardado de la app se dispara nunca
   }
@@ -746,7 +753,9 @@ window.fbCelebSync = async function(){
   const CK=KEY_GROUPS['celebraciones'];
   await runTransaction(db, async (transaction) => {
     const snap = await transaction.get(docRef);
-    celebFusionarDesdeNube(snap.exists() ? snap.data() : {});
+    const cdat = snap.exists() ? snap.data() : {};
+    if(Number(cdat._restore_epoch||0) > Number(localStorage.getItem('_vng_restore_epoch')||0)) throw new Error('VNG_RESTAURADO:'+cdat._restore_epoch);
+    celebFusionarDesdeNube(cdat);
     const ts=Date.now();
     const data={ _ts: ts };
     CK.forEach(function(k){ const v=localStorage.getItem(k); if(v) data[k]=v; localStorage.setItem('_local_ts_'+k, String(ts)); });
@@ -768,10 +777,23 @@ window.fbCelebEscuchar = function(onCambio){
 
 // Alias para compatibilidad con código existente
 function mergeMembers(localStr, cloudStr){ return mergeByTs(localStr, cloudStr, '_tomb_gdv_m5'); }
+window.VNG_KEY_GROUPS = KEY_GROUPS;
+window.VNG_COL_ACTUAL = VNG_COL;
 window.fbDownload = async function() {
   try {
-    const promises = Object.entries(KEY_GROUPS).map(async ([docName, keys]) => {
-      const snap = await getDoc(doc(db, VNG_COL, docName));
+    // Restauración (zzzzz5): primero se leen TODOS los documentos y se mira la "época". Si en la nube
+    // se restauró un respaldo después de la última vez que este dispositivo bajó, se borra la copia
+    // local de la App antes de fusionar (si no, lo de este dispositivo volvería a subir encima).
+    const entradas = Object.entries(KEY_GROUPS);
+    const snaps = await Promise.all(entradas.map(([d]) => getDoc(doc(db, VNG_COL, d))));
+    let epocaNube = 0;
+    snaps.forEach(function(sn){ if(sn.exists()){ const e=Number(sn.data()._restore_epoch||0); if(e>epocaNube) epocaNube=e; } });
+    if(epocaNube > Number(localStorage.getItem('_vng_restore_epoch')||0) && typeof window.vngLimpiarLocalPorRestauracion==='function'){
+      console.log('Firebase: se restauró un respaldo en la nube (época '+epocaNube+') — se descarta la copia local');
+      window.vngLimpiarLocalPorRestauracion(epocaNube);
+    }
+    const promises = entradas.map(async ([docName, keys], iDoc) => {
+      const snap = snaps[iDoc];
       if(snap.exists()) {
         const data = snap.data();
         keys.forEach(k => {
@@ -846,10 +868,58 @@ window.syncNow = async function() {
 // Marito), así que el guardado "parecía" funcionar en su dispositivo — el timestamp local se
 // actualizaba igual — pero la nube nunca recibía el cambio, y por eso otros dispositivos nunca
 // lo veían.
+// Permisos (zzzzz5): fusión CASILLERO POR CASILLERO con la nube (ficha _meta_gdv_permisos). Si dos
+// administradores editan la matriz a la vez, quedan los dos cambios. Lo fusionado queda también en
+// el dispositivo y en memoria (incluye los casilleros que cambió otro).
 window.fbSavePermisos = async function(permisosStr) {
   var ts=Date.now();
-  await setDoc(doc(db,VNG_COL,'config'), {gdv_permisos: permisosStr, gdv_permisos_ts: ts}, {merge:true});
+  var docRef=doc(db,VNG_COL,'config');
+  var final=permisosStr, finalMeta=null;
+  await runTransaction(db, async (transaction) => {
+    const snap = await transaction.get(docRef);
+    const c = snap.exists() ? snap.data() : {};
+    if(Number(c._restore_epoch||0) > Number(localStorage.getItem('_vng_restore_epoch')||0)) throw new Error('VNG_RESTAURADO:'+c._restore_epoch);
+    const lm = localStorage.getItem('_meta_gdv_permisos');
+    if(c.gdv_permisos){
+      const r = window.metaFusionar('gdv_permisos', permisosStr, lm, c.gdv_permisos, c._meta_gdv_permisos);
+      final = r.val; finalMeta = r.meta;
+    } else { final = permisosStr; finalMeta = lm || '{"c":{},"b":{}}'; }
+    transaction.set(docRef, {gdv_permisos: final, _meta_gdv_permisos: finalMeta, gdv_permisos_ts: ts}, {merge:true});
+  }).catch(function(e){
+    if(e && String(e.message||'').indexOf('VNG_RESTAURADO:')===0 && typeof window.vngRestauracionDetectada==='function') window.vngRestauracionDetectada(Number(String(e.message).split(':')[1]));
+    throw e;
+  });
+  if(finalMeta) localStorage.setItem('_meta_gdv_permisos', finalMeta);
+  if(final && final!==localStorage.getItem('gdv_permisos')){
+    localStorage.setItem('gdv_permisos', final);
+    try{ if(typeof loadPermisos==='function') loadPermisos(); }catch(e){}
+  }
   return ts;
+};
+// ── Respaldo completo (zzzzz5): lee TODOS los documentos de la App en la nube, tal cual están
+// (datos, fichas de sellos, borrados, Permisos). Solo lee.
+window.fbRespaldoLeer = async function() {
+  const docs = {};
+  const nombres = Object.keys(KEY_GROUPS);
+  const snaps = await Promise.all(nombres.map(function(d){ return getDoc(doc(db, VNG_COL, d)); }));
+  snaps.forEach(function(sn, i){ if(sn.exists()) docs[nombres[i]] = sn.data(); });
+  return { coleccion: VNG_COL, version: APP_VERSION, docs: docs };
+};
+// ── Restaurar (zzzzz5): REEMPLAZA cada documento de la nube por el del respaldo y sube la "época".
+// Los dispositivos que la ven borran su copia local antes de fusionar o de subir. Devuelve la época.
+window.fbRestaurarRespaldo = async function(docsRespaldo) {
+  const epoca = Date.now();
+  const nombres = Object.keys(KEY_GROUPS);
+  for(const d of nombres){
+    const ref = doc(db, VNG_COL, d);
+    if(docsRespaldo && docsRespaldo[d]){
+      const data = Object.assign({}, docsRespaldo[d], { _restore_epoch: epoca, _ts: epoca });
+      await setDoc(ref, data);                       // sin merge: el documento queda EXACTAMENTE como en el respaldo
+    } else {
+      await setDoc(ref, { _restore_epoch: epoca }, { merge: true }); // documento que el respaldo no tenía: solo la época
+    }
+  }
+  return epoca;
 };
 // Cambia SOLO campos de UN usuario directamente en la nube (transacción), sin tocar a los demás.
 // valor null = borrar el campo. Falla (lanza error) si la nube no responde — nunca en silencio.
@@ -858,6 +928,7 @@ window.fbPatchUsuario = async function(userId, fields) {
   await runTransaction(db, async (transaction) => {
     const snap = await transaction.get(docRef);
     const cloud = snap.exists() ? snap.data() : {};
+    if(Number(cloud._restore_epoch||0) > Number(localStorage.getItem('_vng_restore_epoch')||0)) throw new Error('Se restauró un respaldo: recargá la App e intentá de nuevo');
     let arr; try{ arr = JSON.parse(cloud['gdv_u5'] || '[]'); }catch(e){ throw new Error('La lista de usuarios de la nube no se pudo leer'); }
     const u = arr.find(function(x){ return Number(x.id) === Number(userId); });
     if(!u) throw new Error('No se encontró el usuario en la nube');
@@ -903,7 +974,7 @@ console.log('Firebase: initialized OK');
 // IMPORTANTE: cambiar este valor cada vez que se publique una versión nueva del archivo
 // (alcanza con la fecha; si se publica más de una vez el mismo día, agregar una letra/número).
 // Sin este cambio, la app no se da cuenta de que hay una versión más nueva dando vueltas.
-const APP_VERSION = '2026-08-24-zzzzz4';
+const APP_VERSION = '2026-08-24-zzzzz5';
 window._vngUpdating = false;
 async function fbCheckVersion(){
   try{
@@ -934,15 +1005,18 @@ function fbCheckPermisosActualizados(){
   if(typeof window.fbLoadPermisos !== 'function') return;
   window.fbLoadPermisos().then(function(data){
     if(data && data.gdv_permisos){
-      var fbPTs = parseInt(data.gdv_permisos_ts||'0');
-      var localPTs = parseInt(localStorage.getItem('_local_ts_gdv_permisos')||'0');
-      if(fbPTs > localPTs){
-        localStorage.setItem('gdv_permisos', data.gdv_permisos);
-        localStorage.setItem('_local_ts_gdv_permisos', String(fbPTs));
-        console.log('Firebase: permisos actualizados desde nube ts='+fbPTs);
+      // zzzzz5: fusión casillero por casillero (antes ganaba la matriz entera más nueva)
+      if(window._permisosEditing){ console.log('Firebase: matriz de Permisos en edición — se actualiza después'); return; }
+      var lvP = localStorage.getItem('gdv_permisos');
+      var rP = metaFusionar('gdv_permisos', lvP, localStorage.getItem('_meta_gdv_permisos'), data.gdv_permisos, data._meta_gdv_permisos);
+      localStorage.setItem('_meta_gdv_permisos', rP.meta);
+      if(rP.val && rP.val !== lvP){
+        localStorage.setItem('gdv_permisos', rP.val);
+        localStorage.setItem('_local_ts_gdv_permisos', String(parseInt(data.gdv_permisos_ts||'0')||Date.now()));
+        console.log('Firebase: permisos actualizados desde la nube (fusión por casillero)');
         if(typeof loadPermisos==='function') loadPermisos();
       } else {
-        console.log('Firebase: permisos locales son más recientes, no se pisan');
+        console.log('Firebase: permisos al día');
       }
     }
   }).catch(function(e){ console.error('Error cargando permisos:', e); });
@@ -1015,7 +1089,7 @@ const MESES=['Enero','Febrero','Marzo','Abril','Mayo','Junio','Julio','Agosto','
 const DIAS_SEMANA=['Domingo','Lunes','Martes','Miércoles','Jueves','Viernes','Sábado'];
 const HOY=new Date(), ANO=HOY.getFullYear();
 function gs(k,def){try{return JSON.parse(localStorage.getItem(k)||def);}catch(e){return JSON.parse(def);}}
-function ss(k,v){try{var str=JSON.stringify(v); try{ if(typeof metaSellar==='function') metaSellar(k, localStorage.getItem(k), str); }catch(e2){} localStorage.setItem(k,str);}catch(e){}}
+function ss(k,v){if(window._vngRestaurando)return;try{var str=JSON.stringify(v); try{ if(typeof metaSellar==='function') metaSellar(k, localStorage.getItem(k), str); }catch(e2){} localStorage.setItem(k,str);}catch(e){}}
 
 // ── Permission Matrix ────────────────────────────────────
 const MODULES_PERM=[
@@ -1518,7 +1592,35 @@ function markSynced(){
 // ══════════════════════════════════════════════════════════════════
 var META_KEYS=['gdv_g5','gdv_u5','gdv_modules5','gdv_home_config','gdv_qr_actualizar',
   'of5_alumnos','of5_pagos','of5_encuentros','of5_asist','of5_part','of5_obspart','of5_obspago',
-  'of5_materias','of5_tarea_entregada','of5_tarea_comentario'];
+  'of5_materias','of5_tarea_entregada','of5_tarea_comentario','gdv_permisos'];
+// Claves que se sellan CASILLERO por casillero: {Función:{permiso:nivel}} se aplana a {"Función␟permiso":nivel}
+var META_APLANAR=['gdv_permisos'];
+var META_SEP='\u001f';
+function metaAplanar(o){
+  var out={};
+  Object.keys(o||{}).forEach(function(a){
+    var v=o[a];
+    if(v&&typeof v==='object'&&!Array.isArray(v)) Object.keys(v).forEach(function(b){ out[a+META_SEP+b]=v[b]; });
+    else out[a+META_SEP]=v;
+  });
+  return out;
+}
+function metaDesaplanar(o){
+  var out={};
+  Object.keys(o||{}).forEach(function(k){
+    var i=k.indexOf(META_SEP), a=k.slice(0,i), b=k.slice(i+1);
+    if(b===''){ out[a]=o[k]; return; }
+    if(!out[a]||typeof out[a]!=='object') out[a]={};
+    out[a][b]=o[k];
+  });
+  return out;
+}
+function metaPrep(k,str){
+  if(!META_APLANAR||META_APLANAR.indexOf(k)===-1||str==null) return str;
+  var o=metaJSON(str);
+  if(!o||typeof o!=='object'||Array.isArray(o)) return str;
+  return JSON.stringify(metaAplanar(o));
+}
 // Usuarios: un usuario que está SOLO en un dispositivo y sin sello es una copia vieja de una cuenta
 // eliminada → no se resucita (seguridad). En el resto se conserva (mejor reaparecer que perderse).
 var META_OPTS={'gdv_u5':{descartarLocalesSinTs:true}};
@@ -1553,6 +1655,7 @@ function metaJSON(str){ try{ return JSON.parse(str); }catch(e){ return undefined
 function metaSellarStr(k, prevStr, newStr, ts, metaStr){
   var m=metaParse(metaStr);
   if(prevStr===newStr) return m;
+  prevStr=metaPrep(k,prevStr); newStr=metaPrep(k,newStr);
   var P=metaPartes(prevStr==null?undefined:metaJSON(prevStr)), N=metaPartes(metaJSON(newStr));
   if(prevStr==null&&N.tipo!=='prim') P={tipo:N.tipo,items:{},json:{},orden:[]};
   if(N.tipo==='prim'||P.tipo!==N.tipo){ m.c['_']=ts; return m; }
@@ -1578,7 +1681,8 @@ function metaFusionar(k, lStr, lMetaStr, cStr, cMetaStr){
   if(cStr==null||cStr==='') return {val:lStr, meta:JSON.stringify(lm)};
   if(lStr==null||lStr==='') return {val:cStr, meta:JSON.stringify(cm)};
   var opts=(META_OPTS&&META_OPTS[k])||{};
-  var L=metaJSON(lStr), C=metaJSON(cStr);
+  var aplanar=META_APLANAR&&META_APLANAR.indexOf(k)!==-1;
+  var L=metaJSON(metaPrep(k,lStr)), C=metaJSON(metaPrep(k,cStr));
   if(L===undefined) return {val:cStr, meta:JSON.stringify(cm)};
   if(C===undefined) return {val:lStr, meta:JSON.stringify(lm)};
   var PL=metaPartes(L), PC=metaPartes(C);
@@ -1586,7 +1690,7 @@ function metaFusionar(k, lStr, lMetaStr, cStr, cMetaStr){
   Object.keys(lm.c).concat(Object.keys(cm.c)).forEach(function(s){ meta.c[s]=Math.max(lm.c[s]||0,cm.c[s]||0); });
   Object.keys(lm.b).concat(Object.keys(cm.b)).forEach(function(s){ meta.b[s]=Math.max(lm.b[s]||0,cm.b[s]||0); });
   if(PL.tipo==='prim'||PC.tipo==='prim'||PL.tipo!==PC.tipo){
-    var gana=(lm.c['_']||0)>(cm.c['_']||0)?lStr:cStr;
+    var gana=(lm.c['_']||0)>(cm.c['_']||0)?lStr:cStr; // lStr/cStr originales (sin aplanar)
     return {val:gana, meta:JSON.stringify(meta)};
   }
   var quedan={};
@@ -1610,12 +1714,66 @@ function metaFusionar(k, lStr, lMetaStr, cStr, cMetaStr){
     out=[]; orden.forEach(function(s){ if(s in quedan){ out.push(quedan[s]); delete quedan[s]; } });
   } else {
     out={}; todos.forEach(function(s){ if(s in quedan) out[s.slice(2)]=quedan[s]; });
+    if(aplanar) out=metaDesaplanar(out);
   }
   return {val:JSON.stringify(out), meta:JSON.stringify(meta)};
 }
 window.metaFusionar=metaFusionar;
 
+// ══════════════════════════════════════════════════════════════════
+// RESPALDO Y RESTAURACIÓN (zzzzz5 — ver claude/Diseno_Respaldo_Restauracion.md)
+// ══════════════════════════════════════════════════════════════════
+function vngClavesNube(){
+  var out=[], kg=window.VNG_KEY_GROUPS||{};
+  Object.keys(kg).forEach(function(d){ (kg[d]||[]).forEach(function(k){ out.push(k); }); });
+  out.push('gdv_permisos');
+  return out;
+}
+// Borra la copia local de los datos que viven en la nube (no toca la sesión ni preferencias del dispositivo)
+function vngLimpiarLocalPorRestauracion(epoca){
+  vngClavesNube().forEach(function(k){
+    ['','_meta_','_local_ts_'].forEach(function(p){ try{ localStorage.removeItem(p+k); }catch(e){} });
+  });
+  try{ localStorage.setItem('_vng_restore_epoch', String(epoca||Date.now())); }catch(e){}
+}
+window.vngLimpiarLocalPorRestauracion=vngLimpiarLocalPorRestauracion;
+// Un guardado descubrió que en la nube se restauró un respaldo: limpiar, avisar y recargar
+window.vngRestauracionDetectada=function(epoca){
+  if(window._vngRestaurando) return;
+  window._vngRestaurando=true;
+  vngLimpiarLocalPorRestauracion(epoca);
+  try{ alert('Se restauró un respaldo de los datos de la iglesia.\n\nLa App se va a recargar con los datos restaurados. Si estabas guardando algo, volvé a hacerlo.'); }catch(e){}
+  try{ location.reload(); }catch(e){}
+};
+// Cuenta registros por clave para el resumen del respaldo
+function vngResumenRespaldo(docs){
+  var res={}, total=0;
+  Object.keys(docs||{}).forEach(function(d){
+    Object.keys(docs[d]||{}).forEach(function(k){
+      if(k.charAt(0)==='_') return;
+      var v=docs[d][k], n=0;
+      if(typeof v==='string'){ try{ var o=JSON.parse(v); n=Array.isArray(o)?o.length:(o&&typeof o==='object'?Object.keys(o).length:1); }catch(e){ n=1; } }
+      else n=1;
+      res[k]=n; total+=n;
+    });
+  });
+  res._total=total;
+  return res;
+}
+function vngValidarRespaldo(b){
+  if(!b||typeof b!=='object') return 'El archivo no es un respaldo de VNG.';
+  if(b.formato!=='vng-respaldo-2'){
+    if(b.gdv&&b.of) return 'Este archivo es del respaldo VIEJO (incompleto: no tiene Agenda, NG, Discipulado, Conexión, Finanzas, Permisos, etc.). No se puede restaurar con él.';
+    return 'El archivo no es un respaldo de VNG.';
+  }
+  if(!b.docs||typeof b.docs!=='object'||!Object.keys(b.docs).length) return 'El respaldo está vacío.';
+  if(!b.docs.config||!b.docs.members) return 'Al respaldo le faltan documentos principales (config o members).';
+  return '';
+}
+window.vngResumenRespaldo=vngResumenRespaldo; window.vngValidarRespaldo=vngValidarRespaldo;
+
 function saveK(key,val){
+  if(window._vngRestaurando) return; // se está recargando por una restauración: no escribir copia vieja
   try{
     const str=JSON.stringify(val);
     metaSellar(key, localStorage.getItem(key), str); // solo actúa en META_KEYS; nunca tira error
@@ -4771,16 +4929,14 @@ async function cfgSaveConexion(){
   var cqH=leer('cfg-celeb-cuadH',0,20,'Cuadrar Nuevos: días hábiles después'); if(cqH===null) return;
   var caH=String(document.getElementById('cfg-celeb-hora')?.value||'').trim();
   if(!/^\d{2}:\d{2}$/.test(caH)){ alert('Horario habitual de la celebración: elegí una hora válida.'); return; }
-  var snapHome=JSON.stringify(S.homeConfig||{}), prevAlerta=localStorage.getItem('gdv_nv_dias_alerta');
-  S.homeConfig=Object.assign({},S.homeConfig||{},{nvDiasContactoResp:dr,nvSemanasPeriodo:se,nvAsistParticipando:as,reconectarSemanas:rs,nvRespAuto:ra,celebAusenciasN:caN,celebCuadAntes:cqA,celebCuadHabiles:cqH,celebHorarioDef:caH,_ts:Date.now()});
+  var snapHome=JSON.stringify(S.homeConfig||{});
+  S.homeConfig=Object.assign({},S.homeConfig||{},{nvDiasContactoResp:dr,nvSemanasPeriodo:se,nvAsistParticipando:as,reconectarSemanas:rs,nvRespAuto:ra,celebAusenciasN:caN,celebCuadAntes:cqA,celebCuadHabiles:cqH,celebHorarioDef:caH,nvDiasAlerta:al,_ts:Date.now()}); // zzzzz5: días de alerta compartidos
   try{
     await saveK(SK.homeConfig,S.homeConfig);
-    await saveK('gdv_nv_dias_alerta',al);
     if(typeof window.fbUpload==='function') await window.fbUpload(true);
   }catch(e){
     S.homeConfig=JSON.parse(snapHome);
     try{ await saveK(SK.homeConfig,S.homeConfig); }catch(e2){}
-    try{ if(prevAlerta===null) localStorage.removeItem('gdv_nv_dias_alerta'); else localStorage.setItem('gdv_nv_dias_alerta',prevAlerta); }catch(e3){}
     alert('No se pudo guardar en la nube. Verificá tu conexión e intentá de nuevo.');
     return;
   }
@@ -6758,21 +6914,22 @@ function configTab(sub, btn){
   } else if(sub==='exportar'){
     wrap.innerHTML=
       '<div style="display:flex;flex-direction:column;gap:1rem;max-width:400px;margin:1rem auto">'+
+      (isSuperAdmin()?(
       '<div class="card" style="text-align:center;padding:1.5rem">'+
       '<div style="font-size:2.5rem;margin-bottom:.75rem">💾</div>'+
-      '<div style="font-size:15px;font-weight:700;color:#1F4E79;margin-bottom:.5rem">Exportar todos los datos</div>'+
-      '<div style="font-size:13px;color:#6B7280;margin-bottom:1rem">Descarga un archivo JSON con todos los datos de la plataforma como respaldo.</div>'+
-      '<button class="btn btn-primary" style="width:100%" onclick="exportarTodo()">💾 Exportar datos</button>'+
+      '<div style="font-size:15px;font-weight:700;color:#1F4E79;margin-bottom:.5rem">Respaldo completo</div>'+
+      '<div style="font-size:13px;color:#6B7280;margin-bottom:1rem">Descarga TODO lo que está en la nube (todas las áreas, Permisos, Configuración y Finanzas cifradas) en un archivo. Guardalo en un lugar seguro: sirve para restaurar o para pasar los datos a otra base.</div>'+
+      '<button class="btn btn-primary" style="width:100%" onclick="exportarTodo()">💾 Descargar respaldo completo</button>'+
       '</div>'+
-      '<div class="card" style="text-align:center;padding:1.5rem">'+
-      '<div style="font-size:2.5rem;margin-bottom:.75rem">📂</div>'+
-      '<div style="font-size:15px;font-weight:700;color:#1F4E79;margin-bottom:.5rem">Importar datos</div>'+
-      '<div style="font-size:13px;color:#6B7280;margin-bottom:1rem">Carga un archivo JSON previamente exportado para restaurar los datos.</div>'+
-      '<label style="display:block;width:100%;text-align:center;padding:11px;background:#1F4E79;color:#fff;border-radius:8px;font-size:14px;font-weight:700;cursor:pointer">'+
-      '📂 Importar datos'+
+      '<div class="card" style="text-align:center;padding:1.5rem;border-left:4px solid #DC2626">'+
+      '<div style="font-size:2.5rem;margin-bottom:.75rem">♻️</div>'+
+      '<div style="font-size:15px;font-weight:700;color:#991B1B;margin-bottom:.5rem">Restaurar un respaldo</div>'+
+      '<div style="font-size:13px;color:#6B7280;margin-bottom:1rem">Reemplaza TODOS los datos de la nube por los del archivo. Antes descarga un respaldo de cómo está todo ahora y pide dos confirmaciones. Después, cada dispositivo se actualiza solo.</div>'+
+      '<label style="display:block;width:100%;text-align:center;padding:11px;background:#991B1B;color:#fff;border-radius:8px;font-size:14px;font-weight:700;cursor:pointer">'+
+      '♻️ Elegir archivo de respaldo'+
       '<input type="file" accept=".json" style="display:none" onchange="importarTodo(this)">'+
       '</label>'+
-      '</div>'+
+      '</div>'):'')+
       '<div class="card" style="text-align:center;padding:1.5rem">'+
       '<div style="font-size:2.5rem;margin-bottom:.75rem">☁️</div>'+
       '<div style="font-size:15px;font-weight:700;color:#1F4E79;margin-bottom:.5rem">Sincronizar con la nube</div>'+
@@ -11754,7 +11911,7 @@ function agendaSincronizarActividadOrigen(origenTipo, origenId, datos){
       // Si ya estaba cortada con la lógica vieja ("Repetir hasta" en el pasado), la pausa arranca
       // el día siguiente a ese corte, para no inventar fechas entre el corte y hoy
       if(ev.recurrencia.hasta&&ev.recurrencia.hasta<hoyStr) desdePausa=agendaSumarDias(ev.recurrencia.hasta,1);
-      agendaAplicarPausa(ev,{hoy:hoyStr,desde:desdePausa,auto:true,por:'',motivo:(origenTipo==='ng'?'Comunidad NG':'Grupo de Vida')+' inactivo o sin día/horario'});
+      agendaAplicarPausa(ev,{hoy:hoyStr,desde:desdePausa,auto:true,por:'',motivo:(origenTipo==='ng'?'Comunidad NG inactiva':'Grupo de Vida inactivo')+' o sin día/horario'});
       ev.pausas[ev.pausas.length-1].hastaPrevio='';
       return true;
     }
@@ -17340,18 +17497,25 @@ let nvDraftSeguimientoId=null, nvDraftSeguimientoNombre=null, nvDraftSeguimiento
 const NV_SUBESTADO_ORDEN={Ingresado:0,Bienvenida:1,Contactado:2,SinRespuesta:3,Participando:4};
 
 // ── Sub-estado de seguimiento (solo aplica mientras condicion==='Nuevo') ──
+// zzzzz5: los días de alerta viven en la Configuración general (compartida y protegida). Antes quedaban
+// solo en el dispositivo (cada celular podía tener otro valor); ese valor viejo se usa de respaldo
+// hasta que alguien guarde la configuración de Conexión.
 function nvDiasAlerta(){
+  const h=parseInt((S.homeConfig||{}).nvDiasAlerta);
+  if(h&&h>0) return h;
   const v=parseInt(localStorage.getItem('gdv_nv_dias_alerta'));
   return (v&&v>0)?v:3; // default 3 días
 }
 async function nvSetDiasAlerta(val){
   const v=parseInt(val)||3;
-  const prev=localStorage.getItem('gdv_nv_dias_alerta');
-  await saveK('gdv_nv_dias_alerta', v);
+  const snap=JSON.stringify(S.homeConfig||{});
+  S.homeConfig=Object.assign({},S.homeConfig||{},{nvDiasAlerta:v});
+  await saveK(SK.homeConfig,S.homeConfig);
   try{
     if(typeof window.fbUpload==='function') await window.fbUpload(true);
   }catch(e){
-    localStorage.setItem('gdv_nv_dias_alerta', prev);
+    S.homeConfig=JSON.parse(snap);
+    try{ await saveK(SK.homeConfig,S.homeConfig); }catch(e2){}
     alert('No se pudo guardar en la nube. Verificá tu conexión e intentá de nuevo.');
     return;
   }
@@ -24269,100 +24433,65 @@ function showToast(msg, color='#1F4E79'){
   setTimeout(()=>t.style.display='none', 3500);
 }
 
-async function exportarTodo(){
-  const backup = {
-    version: '1.0',
-    fecha: new Date().toISOString(),
-    gdv: {
-      users:   S.users,
-      groups:  S.groups,
-      records: S.records,
-      members: S.members,
-      roles:   S.roles,
-    },
-    of: {
-      alumnos:      ofAlumnos,
-      pagos:        ofPagos,
-      encuentros:   ofEncuentros,
-      asistencia:   ofAsistencia,
-      participacion:ofParticipacion,
-      obsPart:      ofObsPart,
-      obsPago:      ofObsPago,
-      materias:     ofMaterias,
-      cursadas:     ofCursadas,
-      tareaEntregada: ofTareaEntregada,
-      tareaComentario: ofTareaComentario,
-    }
-  };
-  const json = JSON.stringify(backup, null, 2);
-  const blob = new Blob([json], {type:'application/json'});
-  const url  = URL.createObjectURL(blob);
-  const a    = document.createElement('a');
-  const fecha = todayAA().replace(/\//g,'-');
-  a.href = url;
-  a.download = `VNG_Backup_${fecha}.json`;
-  a.click();
-  URL.revokeObjectURL(url);
-  showToast('✅ Respaldo exportado correctamente', '#16A34A');
+// Respaldo completo (zzzzz5): TODO lo que está en la nube, tal cual (datos, sellos, borrados, Permisos).
+// Solo Super Admin. Devuelve el respaldo (o null si no se pudo).
+async function exportarTodo(opts){
+  opts=opts||{};
+  if(!isSuperAdmin()){ alert('Solo el Super Admin puede descargar el respaldo completo.'); return null; }
+  if(typeof window.fbRespaldoLeer!=='function'){ alert('Sin conexión con la nube: no se puede armar el respaldo completo.'); return null; }
+  if(!opts.silencioso) showToast('⏳ Armando el respaldo completo desde la nube…','#1F4E79');
+  var r;
+  try{ r=await window.fbRespaldoLeer(); }
+  catch(e){ alert('No se pudo leer la nube para el respaldo: '+(e&&e.message||e)); return null; }
+  var ahora=new Date();
+  var backup={formato:'vng-respaldo-2', fecha:ahora.toISOString(), coleccion:r.coleccion, version:r.version,
+    autor:(currentUser&&currentUser.name)||'', docs:r.docs, resumen:vngResumenRespaldo(r.docs)};
+  var pad=function(n){ return (n<10?'0':'')+n; };
+  var nombre='VNG_Respaldo_'+(opts.prefijo||'')+r.coleccion+'_'+ahora.getFullYear()+'-'+pad(ahora.getMonth()+1)+'-'+pad(ahora.getDate())+'_'+pad(ahora.getHours())+pad(ahora.getMinutes())+'.json';
+  var blob=new Blob([JSON.stringify(backup)],{type:'application/json'});
+  var url=URL.createObjectURL(blob);
+  var a=document.createElement('a'); a.href=url; a.download=nombre; document.body.appendChild(a); a.click(); a.remove();
+  setTimeout(function(){ URL.revokeObjectURL(url); },1500);
+  showToast('✅ Respaldo completo descargado ('+backup.resumen._total+' registros)','#16A34A');
+  return backup;
 }
 
+// Restaurar (zzzzz5): reemplaza la nube por el respaldo. Antes descarga un respaldo de cómo está todo
+// ahora. Doble confirmación. Solo Super Admin. Después todos los dispositivos limpian su copia local.
 async function importarTodo(event){
-  // Accept both input element directly or change event
-  const input = event.target || event;
-  const file = input.files[0];
+  const input = (event&&event.target) || event;
+  const file = input&&input.files&&input.files[0];
   if(!file) return;
-  const reader = new FileReader();
-  reader.onload = async (e) => {
-    try {
-      const backup = JSON.parse(e.target.result);
-      if(!backup.version || !backup.gdv || !backup.of){
-        showToast('❌ Archivo inválido — no es un respaldo de VNG', '#DC2626');
-        return;
-      }
-      if(!confirm('¿Importar respaldo del '+new Date(backup.fecha).toLocaleString('es-AR')+'? Esto reemplazará todos los datos actuales.')){
-        input.value='';
-        return;
-      }
-      // Restore GdV
-      S.users   = backup.gdv.users   || [];
-      S.groups  = backup.gdv.groups  || [];
-      S.records = backup.gdv.records || [];
-      S.members = backup.gdv.members || [];
-      var _tsRest=Date.now();
-      S.roles   = (backup.gdv.roles   || []).map(function(r){ return Object.assign({},r,{_ts:_tsRest}); }); // _ts: el merge de Funciones no las descarta
-      await saveK(SK.users,   S.users);
-      await saveK(SK.groups,  S.groups);
-      await saveK(SK.records, S.records);
-      await saveK(SK.members, S.members);
-      await saveK(SK.roles,   S.roles);
-      // Restore OF
-      ofAlumnos       = backup.of.alumnos       || [];
-      ofPagos         = backup.of.pagos         || {};
-      ofEncuentros    = backup.of.encuentros    || {};
-      ofAsistencia    = backup.of.asistencia    || {};
-      ofParticipacion = backup.of.participacion || {};
-      ofObsPart       = backup.of.obsPart       || {};
-      ofObsPago       = backup.of.obsPago       || {};
-      ofMaterias      = backup.of.materias      || [];
-      ofCursadas      = backup.of.cursadas      || [];
-      ofTareaEntregada  = backup.of.tareaEntregada  || {};
-      ofTareaComentario = backup.of.tareaComentario || {};
-      ofSaveLocal();
-      input.value='';
-      // Sync to Firebase after import — bloquear si falla, NO recargar con datos sin confirmar
-      try{
-        if(window.fbReady && window.fbUpload) await window.fbUpload(true);
-      }catch(syncErr){
-        alert('El respaldo se guardó en este dispositivo, pero no se pudo sincronizar con la nube. Verificá tu conexión y volvé a intentar la importación antes de recargar la página.');
-        return;
-      }
-      showToast('✅ Datos importados y sincronizados con la nube', '#16A34A');
-      setTimeout(()=>location.reload(), 2000);
-    } catch(err){
-      showToast('❌ Error al leer el archivo: ' + err.message, '#DC2626');
-    }
-  };
-  reader.readAsText(file);
+  if(!isSuperAdmin()){ alert('Solo el Super Admin puede restaurar un respaldo.'); input.value=''; return; }
+  const texto = await new Promise(function(res,rej){ const rd=new FileReader(); rd.onload=function(e){ res(e.target.result); }; rd.onerror=rej; rd.readAsText(file); });
+  input.value='';
+  let backup;
+  try{ backup=JSON.parse(texto); }catch(e){ alert('No se pudo leer el archivo: no es un respaldo válido.'); return; }
+  const err=vngValidarRespaldo(backup);
+  if(err){ alert(err); return; }
+  const col=(typeof window.VNG_COL_ACTUAL==='string')?window.VNG_COL_ACTUAL:'';
+  const fechaTxt=new Date(backup.fecha).toLocaleString('es-AR');
+  const res=backup.resumen||vngResumenRespaldo(backup.docs);
+  const detalle=['gdv_m5','gdv_g5','gdv_u5','gdv_eventos','gdv_ng5'].filter(function(k){return res[k]!=null;}).map(function(k){
+    return ({gdv_m5:'Personas',gdv_g5:'Grupos',gdv_u5:'Usuarios',gdv_eventos:'Eventos de Agenda',gdv_ng5:'Comunidades NG'})[k]+': '+res[k]; }).join('\n');
+  let msg='¿RESTAURAR el respaldo del '+fechaTxt+'?\n\nBase del respaldo: '+backup.coleccion+(col&&col!==backup.coleccion?'  ⚠️ (esta App usa "'+col+'")':'')+'\n'+detalle+
+    '\n\nEsto REEMPLAZA todos los datos de la nube por los del respaldo. Todo lo cargado después de esa fecha se pierde. Antes se descarga un respaldo de cómo está todo ahora.';
+  if(!confirm(msg)) return;
+  if(!confirm('Última confirmación: ¿reemplazar TODOS los datos de la iglesia por los del respaldo del '+fechaTxt+'?')) return;
+  const previo=await exportarTodo({silencioso:true, prefijo:'ANTES-DE-RESTAURAR_'});
+  if(!previo){ alert('No se pudo descargar el respaldo de seguridad de cómo está todo ahora. No se restauró nada.'); return; }
+  let epoca;
+  try{
+    showToast('⏳ Restaurando…','#1F4E79');
+    epoca=await window.fbRestaurarRespaldo(backup.docs);
+  }catch(e){
+    alert('La restauración no se completó ('+(e&&e.message||e)+').\n\nPuede haber quedado a medias: volvé a restaurar el mismo archivo. Tenés también el respaldo de antes de restaurar que se acaba de descargar.');
+    return;
+  }
+  window._vngRestaurando=true;
+  vngLimpiarLocalPorRestauracion(epoca);
+  alert('✅ Respaldo restaurado.\n\nLa App se va a recargar con los datos restaurados. Los demás dispositivos se actualizan solos al abrir la App o al intentar guardar.');
+  location.reload();
 }
 
 // ════════════════════════════════════════════════════════════

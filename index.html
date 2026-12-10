@@ -8393,17 +8393,26 @@ function buildAgendaHTML(){
         </div>
         <div class="form-grid-2">
         <div class="form-col-full">
+        <div id="agenda-f-override-wrap" style="display:none;background:#FEF3C7;border:2px solid #F59E0B;border-radius:10px;padding:10px 12px;margin-bottom:12px">
+          <div style="font-size:13.5px;font-weight:800;color:#92400E;margin-bottom:2px" id="agenda-f-override-label">✏️ Solo este encuentro</div>
+          <div style="font-size:11.5px;color:#92400E;margin-bottom:8px">Lo que cargues en este recuadro cambia <b>solo este encuentro</b>. Los demás no cambian. Vacío = igual que la serie.</div>
+          <div style="display:flex;flex-wrap:wrap;gap:8px;margin-bottom:8px">
+            <div><label style="font-size:11.5px;color:#92400E;display:block;margin-bottom:3px">Día</label><input type="date" id="agenda-f-override-fecha" style="width:150px"></div>
+            <div><label style="font-size:11.5px;color:#92400E;display:block;margin-bottom:3px">Hora</label>${agendaHoraSelectHtml('agenda-f-override-hora')}</div>
+            <div style="flex:1;min-width:160px"><label style="font-size:11.5px;color:#92400E;display:block;margin-bottom:3px">Lugar</label><input type="text" id="agenda-f-override-lugar" placeholder="Vacío = el de la serie"></div>
+          </div>
+          <label style="font-size:11.5px;color:#92400E;display:block;margin-bottom:3px">Título de este encuentro</label>
+          <input type="text" id="agenda-f-override-titulo" placeholder="Vacío = el título de la serie" style="margin-bottom:8px">
+          <label style="font-size:11.5px;color:#92400E;display:block;margin-bottom:3px">Serie / Descripción de este encuentro</label>
+          <textarea id="agenda-f-override-desc" rows="2" placeholder="Vacío = la de la serie" style="width:100%;padding:9px 12px;border:1.5px solid #FCD34D;border-radius:8px;font-size:13px;font-family:inherit"></textarea>
+          <div style="font-size:11.5px;color:#92400E;margin-top:4px">El <b>Mensaje</b> de más abajo también es solo de este encuentro.</div>
+          <div id="agenda-f-override-cancel" style="margin-top:8px"></div>
+        </div>
+        <div id="agenda-f-serie-aviso" style="display:none;font-size:12.5px;font-weight:700;color:#1F4E79;border-top:2px solid #E5E7EB;padding-top:8px;margin-bottom:8px">🔁 Toda la serie <span style="font-weight:400;color:#6B7280">— lo de abajo cambia TODOS los encuentros</span></div>
         <label style="font-size:13px;color:#4B5563;display:block;margin-bottom:4px">Título *</label>
         <input type="text" id="agenda-f-titulo" placeholder="Ej: Ensayo de Alabanza" style="margin-bottom:10px">
         <label style="font-size:13px;color:#4B5563;display:block;margin-bottom:4px">Serie / Descripción</label>
         <input type="text" id="agenda-f-desc" placeholder="Ej: Ensayo semanal del equipo de Alabanza" style="margin-bottom:10px">
-        <div id="agenda-f-override-wrap" style="display:none;background:#FEF3C7;border:1px solid #FCD34D;border-radius:10px;padding:10px 12px;margin-bottom:10px">
-          <label style="font-size:12.5px;font-weight:700;color:#92400E;display:block;margin-bottom:6px" id="agenda-f-override-label">✏️ Personalizar solo para esta fecha</label>
-          <label style="font-size:11.5px;color:#92400E;display:block;margin-bottom:3px">Título para este día <span style="font-weight:400">(vacío = usa el título de arriba)</span></label>
-          <input type="text" id="agenda-f-override-titulo" placeholder="Dejar vacío para usar el título general" style="margin-bottom:8px">
-          <label style="font-size:11.5px;color:#92400E;display:block;margin-bottom:3px">Descripción para este día <span style="font-weight:400">(vacío = usa la de arriba)</span></label>
-          <textarea id="agenda-f-override-desc" rows="2" style="width:100%;padding:9px 12px;border:1.5px solid #FCD34D;border-radius:8px;font-size:13px;font-family:inherit"></textarea>
-        </div>
         </div>
 
         <div class="form-col-full">
@@ -10804,7 +10813,8 @@ function agendaUltimaOcurrenciaHasta(e,hastaStr){
   try{
     var ocs=agendaGetOcurrencias(parseLocalDate(e.fecha),new Date(hastaStr+'T23:59:59'));
   } finally { S.eventos=guardar; }
-  return ocs.length?ocs[ocs.length-1].fechaOcurrencia:'';
+  var fs=ocs.map(function(o){ return o.fechaSerie||o.fechaOcurrencia; }).filter(function(f){ return f<=hastaStr; }).sort();
+  return fs.length?fs[fs.length-1]:'';
 }
 // Abre una pausa (copy-on-write: arrays y recurrencia nuevos). opts: {hoy, por, motivo, auto, desde}
 // - desde por defecto = mañana (la fecha de hoy se mantiene)
@@ -11021,8 +11031,12 @@ function agendaGetOcurrencias(desde,hasta){
       if(fechaBase>=desde&&fechaBase<=hasta&&(e.excepciones||[]).indexOf(e.fecha)===-1) ocs.push(Object.assign({},e,{fechaOcurrencia:e.fecha}));
       return;
     }
-    var limite=rec.hasta?new Date(rec.hasta+'T23:59:59'):hasta;
-    var tope=limite<hasta?limite:hasta;
+    // Un encuentro puede estar movido hasta 31 días (overrides[fecha].fecha): se recorre un rango un poco más amplio
+    // y se filtra por el día REAL del encuentro
+    var desdeAmp=new Date(desde); desdeAmp.setDate(desdeAmp.getDate()-31);
+    var hastaAmp=new Date(hasta); hastaAmp.setDate(hastaAmp.getDate()+31);
+    var limite=rec.hasta?new Date(rec.hasta+'T23:59:59'):hastaAmp;
+    var tope=limite<hastaAmp?limite:hastaAmp;
     var cur=new Date(fechaBase);
     var pasos=0;
     // Para "mensual — mismo día de la semana": memorizamos de la fecha original qué día de la
@@ -11032,9 +11046,18 @@ function agendaGetOcurrencias(desde,hasta){
     var posicionOrigen=Math.ceil(fechaBase.getDate()/7);
     while(cur<=tope&&pasos<520){ // tope de seguridad
       var fechaOc=cur.toISOString().slice(0,10);
-      if(cur>=desde&&cur>=fechaBase&&(e.excepciones||[]).indexOf(fechaOc)===-1&&!agendaFechaEnPausa(e,fechaOc)){
+      if(cur>=desdeAmp&&cur>=fechaBase&&(e.excepciones||[]).indexOf(fechaOc)===-1&&!agendaFechaEnPausa(e,fechaOc)){
         var ov=(e.overrides||{})[fechaOc];
-        ocs.push(Object.assign({},e,{fechaOcurrencia:fechaOc},ov?{titulo:ov.titulo||e.titulo,descripcion:ov.descripcion||e.descripcion,mensajeAsignados:(ov.mensajeAsignados&&ov.mensajeAsignados.length)?ov.mensajeAsignados:e.mensajeAsignados,personalizadoEsteDia:true}:{}));
+        var fEf=(ov&&ov.fecha&&!e.origenTipo)?ov.fecha:fechaOc;
+        var dEf=fEf===fechaOc?cur:new Date(fEf+'T00:00:00');
+        if(fEf===fechaOc?(cur>=desde&&cur<=hasta):(dEf>=new Date(dateToStr(desde)+'T00:00:00')&&dEf<=hasta)){
+          // fechaOcurrencia = día REAL del encuentro; fechaSerie = la fecha de la serie (clave de overrides,
+          // excepciones y pausas: Editar / Eliminar "solo esta fecha" usan esa)
+          ocs.push(Object.assign({},e,{fechaOcurrencia:fEf,fechaSerie:fechaOc,horaSerie:e.hora},ov?{titulo:ov.titulo||e.titulo,descripcion:ov.descripcion||e.descripcion,
+            mensajeAsignados:(ov.mensajeAsignados&&ov.mensajeAsignados.length)?ov.mensajeAsignados:e.mensajeAsignados,
+            hora:(!e.origenTipo&&ov.hora)||e.hora,lugar:(!e.origenTipo&&ov.lugar)||e.lugar,movidoDesde:fEf!==fechaOc?fechaOc:'',
+            cancelado:(!e.origenTipo&&ov.cancelado)?ov.cancelado:null,personalizadoEsteDia:agendaOverrideTieneCambios(ov)}:{}));
+        }
       }
       if(rec.tipo==='diaria') cur.setDate(cur.getDate()+1);
       else if(rec.tipo==='semanal') cur.setDate(cur.getDate()+7);
@@ -11215,10 +11238,11 @@ function agendaOpenDia(fechaStr){
           '<div>'+
             '<div style="display:flex;align-items:center;gap:6px;flex-wrap:wrap">'+
               agendaBadgeTipoHtml(o)+
-              (o.personalizadoEsteDia?'<span style="font-size:10px;font-weight:700;padding:1px 7px;border-radius:999px;background:#FEF3C7;color:#92400E">✏️ Personalizado hoy</span>':'')+
-              '<div style="font-weight:700;font-size:14px;color:#1F2937">'+o.titulo+'</div>'+
+              (o.personalizadoEsteDia?'<span style="font-size:10px;font-weight:700;padding:1px 7px;border-radius:999px;background:#FEF3C7;color:#92400E">✏️ Solo este encuentro'+(o.movidoDesde?' · movido del '+fmtAA(o.movidoDesde):'')+'</span>':'')+
+              '<div style="font-weight:700;font-size:14px;color:'+(o.cancelado?'#9CA3AF;text-decoration:line-through':'#1F2937')+'">'+o.titulo+'</div>'+
             '</div>'+
             '<div style="font-size:12px;color:#6B7280;margin-top:2px">'+(o.hora?'🕐 '+o.hora+' · ':'')+(o.lugar?'📍 '+o.lugar:'')+'</div>'+
+            agendaCanceladoHtml(o)+
             (o.esPeriodo?'<div style="font-size:10px;color:#92400E;margin-top:2px">📆 Período: '+fmtAA(o.fechaDesde)+' al '+fmtAA(o.fechaHasta)+' — día '+o.diaDelPeriodo+' de '+o.totalDiasPeriodo+'</div>':'')+
             (minLabel?'<div style="font-size:11px;color:#7C3AED;margin-top:2px">🤝 '+minLabel+'</div>':'')+
             (resps.length?'<div style="font-size:11px;color:#1E40AF;margin-top:2px"><strong>Responsables:</strong> 👤 '+resps.map(listName).join(', ')+'</div>':'')+
@@ -11226,8 +11250,9 @@ function agendaOpenDia(fechaStr){
             (o.recurrencia&&o.recurrencia.tipo!=='ninguna'?'<div style="font-size:10px;color:#9CA3AF;margin-top:2px">🔁 Se repite '+(o.recurrencia.tipo==='diaria'?'cada día':o.recurrencia.tipo==='semanal'?'cada semana':(o.recurrencia.mensualModo==='dia_semana'?'el '+agendaDescribirPosicionMensual(o.fecha):'cada mes'))+'</div>':'')+
           '</div>'+
           (canCrearEventos()?'<div style="display:flex;gap:4px;flex-shrink:0">'+
-            '<button class="btn btn-sm" onclick="agendaAbrirForm('+o.id+',null,\''+o.fechaOcurrencia+'\')">✏️</button>'+
-            '<button onclick="agendaEliminarEvento('+o.id+',\'' + o.fechaOcurrencia + '\')" style="background:none;border:1px solid #FECACA;border-radius:6px;cursor:pointer;padding:3px 8px;color:#DC2626;font-size:12px">🗑️</button>'+
+            '<button class="btn btn-sm" onclick="agendaAbrirForm('+o.id+',null,\''+(o.fechaSerie||o.fechaOcurrencia)+'\')">✏️</button>'+
+            '<button onclick="agendaEliminarEvento('+o.id+',\'' + (o.fechaSerie||o.fechaOcurrencia) + '\')" style="background:none;border:1px solid #FECACA;border-radius:6px;cursor:pointer;padding:3px 8px;color:#DC2626;font-size:12px">🗑️</button>'+
+            (o.cancelado?'<button class="btn btn-sm" title="Reactivar este encuentro" onclick="agendaReactivarEncuentro('+o.id+',\''+(o.fechaSerie||o.fechaOcurrencia)+'\')">↩️</button>':'')+
           '</div>':'')+
         '</div>'+
         (o.descripcion?'<div style="font-size:12px;color:#374151;margin-top:6px">'+o.descripcion+'</div>':'')+
@@ -11475,6 +11500,26 @@ function agendaSetHoraCombinada(baseId,valor){
   m.value=(mmRedondeado<10?'0':'')+mmRedondeado;
 }
 
+// Día / Hora / Lugar de UN encuentro de una Habitual (overrides[fechaSerie]). Devuelve {fecha,hora,lugar} con solo
+// lo que difiere de la serie, o {error}. Un encuentro se puede mover hasta 31 días y no a un día que ya tiene
+// otro encuentro de la misma serie.
+function agendaLeerMovimiento(ev, fechaSerie){
+  var f=(document.getElementById('agenda-f-override-fecha')||{}).value||'';
+  var h=agendaGetHoraCombinada('agenda-f-override-hora');
+  var l=((document.getElementById('agenda-f-override-lugar')||{}).value||'').trim();
+  var out={fecha:'',hora:'',lugar:''};
+  if(f&&f!==fechaSerie){
+    var dif=Math.round((parseLocalDate(f)-parseLocalDate(fechaSerie))/86400000);
+    if(Math.abs(dif)>31) return {error:'Un encuentro se puede mover hasta 31 días. Para otra fecha, creá un evento Especial.'};
+    var d=parseLocalDate(f);
+    var choca=agendaGetOcurrencias(d,new Date(f+'T23:59:59')).some(function(o){ return Number(o.id)===Number(ev.id)&&(o.fechaSerie||o.fechaOcurrencia)!==fechaSerie; });
+    if(choca) return {error:'El '+fmtAA(f)+' ya hay otro encuentro de "'+ev.titulo+'". Elegí otro día.'};
+    out.fecha=f;
+  }
+  if(h&&h!==(ev.hora||'')) out.hora=h;
+  if(l&&l!==(ev.lugar||'')) out.lugar=l;
+  return out;
+}
 function agendaAbrirForm(eventoId, fechaPrefill, fechaOcurrencia){
   if(!canCrearEventos()){ alert('No tenés permiso para crear o editar eventos.'); return; }
   agendaEditingId=eventoId||null;
@@ -11500,13 +11545,26 @@ function agendaAbrirForm(eventoId, fechaPrefill, fechaOcurrencia){
   var mostrarOverride=!!(ev&&ev.tipoActividad==='habitual'&&agendaEditingFechaOcurrencia);
   var ovActual=mostrarOverride?((ev.overrides||{})[agendaEditingFechaOcurrencia]||{}):{};
   if(overrideWrap) overrideWrap.style.display=mostrarOverride?'block':'none';
+  var serieAviso=document.getElementById('agenda-f-serie-aviso');
+  if(serieAviso) serieAviso.style.display=mostrarOverride?'block':'none';
   if(mostrarOverride){
-    document.getElementById('agenda-f-override-label').textContent='✏️ Personalizar solo para el '+fmtAA(agendaEditingFechaOcurrencia);
+    document.getElementById('agenda-f-override-label').textContent='✏️ Solo el encuentro del '+fmt(agendaEditingFechaOcurrencia)+(ovActual.fecha&&ovActual.fecha!==agendaEditingFechaOcurrencia?' (hoy movido al '+fmtAA(ovActual.fecha)+')':'');
     document.getElementById('agenda-f-override-titulo').value=ovActual.titulo||'';
     document.getElementById('agenda-f-override-desc').value=ovActual.descripcion||'';
+    document.getElementById('agenda-f-override-fecha').value=ovActual.fecha||agendaEditingFechaOcurrencia;
+    agendaSetHoraCombinada('agenda-f-override-hora',ovActual.hora||ev.hora||'');
+    document.getElementById('agenda-f-override-lugar').value=ovActual.lugar||'';
+    var cWrap=document.getElementById('agenda-f-override-cancel');
+    if(cWrap) cWrap.innerHTML=ovActual.cancelado
+      ?'<div style="font-size:12px;font-weight:700;color:#991B1B;margin-bottom:4px">❌ Este encuentro está cancelado: '+svcEsc(ovActual.cancelado.motivo||'')+'</div><button type="button" class="btn btn-sm" onclick="agendaReactivarEncuentro('+ev.id+',\''+agendaEditingFechaOcurrencia+'\')">↩️ Reactivar este encuentro</button>'
+      :'<button type="button" class="btn btn-sm" style="background:#FEE2E2;color:#991B1B;border-color:#FECACA;font-weight:700" onclick="agendaCancelarEncuentro('+ev.id+',\''+agendaEditingFechaOcurrencia+'\')">❌ Cancelar este encuentro</button>';
   } else {
+    var cWrap0=document.getElementById('agenda-f-override-cancel'); if(cWrap0) cWrap0.innerHTML='';
     document.getElementById('agenda-f-override-titulo').value='';
     document.getElementById('agenda-f-override-desc').value='';
+    document.getElementById('agenda-f-override-fecha').value='';
+    agendaSetHoraCombinada('agenda-f-override-hora','');
+    document.getElementById('agenda-f-override-lugar').value='';
   }
 
   // Responsables (hasta 3)
@@ -11600,7 +11658,7 @@ function agendaFechasEnRango(desde,hasta){
 function agendaHabitualesEnFecha(fechaStr,excluirId){
   var d=new Date(fechaStr+'T00:00:00');
   return agendaGetOcurrencias(d,d).filter(function(o){
-    return o.tipoActividad==='habitual'&&Number(o.id)!==Number(excluirId||-1);
+    return o.tipoActividad==='habitual'&&Number(o.id)!==Number(excluirId||-1)&&!o.cancelado;
   });
 }
 
@@ -11709,6 +11767,9 @@ async function agendaGuardarEvento(){
   // Mensaje (igual que Título/Descripción) se guarda como personalización de ESA fecha,
   // no como el default de toda la serie
   var esOverrideDeFecha=!!(ev&&ev.tipoActividad==='habitual'&&agendaEditingFechaOcurrencia);
+  // Día / Hora / Lugar solo de este encuentro: se valida ANTES de cambiar nada
+  var ovMov=esOverrideDeFecha?agendaLeerMovimiento(ev, agendaEditingFechaOcurrencia):null;
+  if(ovMov&&ovMov.error){ alert(ovMov.error); return; }
 
   var data={titulo,descripcion,ministerioId,fecha,hora,lugar,tipoActividad,
     tipoFecha:esPeriodo?'periodo':'unica',fechaDesde:esPeriodo?fechaDesde:'',fechaHasta:esPeriodo?fechaHasta:'',
@@ -11785,9 +11846,16 @@ async function agendaGuardarEvento(){
     var ovTitulo=(document.getElementById('agenda-f-override-titulo')?.value||'').trim();
     var ovDesc=(document.getElementById('agenda-f-override-desc')?.value||'').trim();
     var ovMensaje=JSON.parse(JSON.stringify(agendaSelectedMensaje));
-    if(!ev.overrides) ev.overrides={};
-    if(ovTitulo||ovDesc||ovMensaje.length){
-      ev.overrides[agendaEditingFechaOcurrencia]={titulo:ovTitulo,descripcion:ovDesc,mensajeAsignados:ovMensaje};
+    // copy-on-write: overrides nuevo (la reversión por falla de nube usa overridesSnapshotStr)
+    ev.overrides=Object.assign({},ev.overrides||{});
+    var ovNuevo={titulo:ovTitulo,descripcion:ovDesc,mensajeAsignados:ovMensaje};
+    if(ovMov&&ovMov.fecha) ovNuevo.fecha=ovMov.fecha;
+    if(ovMov&&ovMov.hora) ovNuevo.hora=ovMov.hora;
+    if(ovMov&&ovMov.lugar) ovNuevo.lugar=ovMov.lugar;
+    var ovPrevio=(ev.overrides||{})[agendaEditingFechaOcurrencia];
+    if(ovPrevio&&ovPrevio.cancelado) ovNuevo.cancelado=ovPrevio.cancelado;
+    if(ovTitulo||ovDesc||ovMensaje.length||ovNuevo.fecha||ovNuevo.hora||ovNuevo.lugar||ovNuevo.cancelado){
+      ev.overrides[agendaEditingFechaOcurrencia]=ovNuevo;
     } else {
       delete ev.overrides[agendaEditingFechaOcurrencia];
     }
@@ -11827,7 +11895,8 @@ function agendaMostrarEliminarDialog(ev, fechaOcurrencia){
       +'<div style="font-size:15px;font-weight:700;color:#1F4E79;margin-bottom:8px">Eliminar "'+ev.titulo+'"</div>'
       +'<div style="font-size:12.5px;color:#6B7280;margin-bottom:14px">Esta es una actividad recurrente. ¿Qué querés eliminar?</div>'
       +'<div style="display:flex;flex-direction:column;gap:8px">'
-        +'<button class="btn btn-primary" id="agenda-elim-solo-fecha" style="width:100%">🗓 Solo el '+fmtAA(fechaOcurrencia)+' — la serie sigue</button>'
+        +(ev.origenTipo?'':'<button class="btn" id="agenda-elim-cancelar-enc" style="width:100%;background:#FEF3C7;color:#92400E;font-weight:700">❌ Cancelar el encuentro del '+fmtAA(fechaOcurrencia)+' — queda a la vista con el motivo</button>')
+        +'<button class="btn btn-primary" id="agenda-elim-solo-fecha" style="width:100%">🗓 Borrar solo el '+fmtAA(fechaOcurrencia)+' (cargado por error) — la serie sigue</button>'
         +'<button class="btn" id="agenda-elim-serie" style="width:100%;background:#FEE2E2;color:#DC2626">🗑 Toda la serie recurrente</button>'
         +'<button class="btn" id="agenda-elim-cancelar" style="width:100%;color:#6B7280">Cancelar</button>'
       +'</div>'
@@ -11843,10 +11912,81 @@ function agendaMostrarEliminarDialog(ev, fechaOcurrencia){
     ov.style.display='flex';
     function cerrarEliminar(valor){ ov.style.display='none'; ov.innerHTML=''; resolve(valor); }
     document.getElementById('agenda-elim-solo-fecha').onclick=function(){cerrarEliminar('soloFecha');};
+    var bCanc=document.getElementById('agenda-elim-cancelar-enc'); if(bCanc) bCanc.onclick=function(){cerrarEliminar('cancelarEncuentro');};
     document.getElementById('agenda-elim-serie').onclick=function(){cerrarEliminar('serie');};
     document.getElementById('agenda-elim-cancelar').onclick=function(){cerrarEliminar('cancelar');};
   });
 }
+
+// ── ❌ Cancelar un encuentro puntual de una serie (zzzzz7) ──
+// Queda a la vista (tachado, con el motivo) en el Calendario, el Inicio, el Cronograma y Mis tareas. Se puede reactivar.
+// Se guarda en overrides[fechaSerie].cancelado = {motivo, por, ts}. No se usa en reuniones de Grupos/NG (origenTipo).
+function agendaOverrideTieneCambios(ov){
+  return !!(ov&&(ov.titulo||ov.descripcion||(ov.mensajeAsignados&&ov.mensajeAsignados.length)||ov.fecha||ov.hora||ov.lugar));
+}
+function agendaCanceladoHtml(o){
+  if(!o||!o.cancelado) return '';
+  return '<div style="font-size:11.5px;font-weight:700;color:#991B1B;background:#FEE2E2;display:inline-block;padding:2px 8px;border-radius:6px;margin-top:4px">❌ Cancelado: '
+    +svcEsc(o.cancelado.motivo||'')+'</div>'
+    +'<div style="font-size:10.5px;color:#9CA3AF;margin-top:1px">'+svcEsc(o.cancelado.por||'')+(o.cancelado.ts?' · '+fmtAA(dateToStr(new Date(o.cancelado.ts))):'')+'</div>';
+}
+function agendaRefrescarTodo(){
+  var dia=document.getElementById('agenda-dia-overlay');
+  if(dia&&dia.style.display==='flex'&&typeof agendaDiaActual!=='undefined'&&agendaDiaActual) agendaOpenDia(agendaDiaActual);
+  if(typeof agendaRenderCalendario==='function') try{ agendaRenderCalendario(); }catch(e){}
+  if(typeof agendaRenderBanner==='function') try{ agendaRenderBanner(); }catch(e){}
+  var proxTab=document.getElementById('agenda-tab-proximos');
+  if(proxTab&&proxTab.style.display!=='none'&&typeof agendaRenderProximos==='function') agendaRenderProximos();
+  if(typeof renderHomeEventosEspeciales==='function') renderHomeEventosEspeciales();
+  if(typeof renderHomeCronoMisTareas==='function') renderHomeCronoMisTareas();
+  if(typeof cronoRefrescar==='function'&&document.getElementById('crono-content')) cronoRefrescar();
+}
+// Guarda overrides[fechaSerie] con cambiar(ov) — copy-on-write, bloqueante, reversión exacta
+async function agendaGuardarOverride(ev, fechaSerie, cambiar){
+  var snapStr=JSON.stringify(ev.overrides||{}), snapTs=ev._ts, teniaOverrides=Object.prototype.hasOwnProperty.call(ev,'overrides');
+  var ovs=Object.assign({}, ev.overrides||{});
+  var ov=cambiar(Object.assign({}, ovs[fechaSerie]||{}));
+  if(ov&&Object.keys(ov).some(function(k){ var v=ov[k]; return v&&!(Array.isArray(v)&&!v.length); })) ovs[fechaSerie]=ov; else delete ovs[fechaSerie];
+  ev.overrides=ovs; ev._ts=Date.now();
+  await saveK(SK.eventos,S.eventos);
+  try{
+    if(typeof window.fbUpload!=='function') throw new Error('Sin conexión con la nube');
+    await window.fbUpload(true);
+  }catch(e){
+    if(teniaOverrides) ev.overrides=JSON.parse(snapStr); else delete ev.overrides;
+    ev._ts=snapTs;
+    await saveK(SK.eventos,S.eventos);
+    throw e;
+  }
+}
+async function agendaCancelarEncuentro(id, fechaSerie){
+  if(!canCrearEventos()){ alert('No tenés permiso para cancelar encuentros.'); return; }
+  var ev=S.eventos.find(function(x){return Number(x.id)===Number(id);});
+  if(!ev||ev.origenTipo) return;
+  var motivo=await saPedirMotivo('❌ Cancelar el encuentro del '+fmtAA(fechaSerie),'"'+ev.titulo+'": este encuentro no se hace (la serie sigue). Queda a la vista, tachado y con el motivo, en el Calendario, el Inicio y Mis tareas. Motivo:',COMENT_MIN);
+  if(motivo===null) return;
+  try{
+    await agendaGuardarOverride(ev, fechaSerie, function(ov){ ov.cancelado={motivo:motivo, por:(currentUser&&currentUser.name)||'', ts:Date.now()}; return ov; });
+  }catch(e){ console.error('agendaCancelarEncuentro', e); alert('No se pudo cancelar el encuentro en la nube. No se cambió nada. Verificá tu conexión e intentá de nuevo.'); return; }
+  var fo=document.getElementById('agenda-form-overlay');
+  if(fo&&fo.style.display!=='none'&&typeof agendaCloseForm==='function') try{ agendaCloseForm(); }catch(e){}
+  agendaRefrescarTodo();
+  showToast('❌ Encuentro cancelado — la serie sigue','#DC2626');
+}
+async function agendaReactivarEncuentro(id, fechaSerie){
+  if(!canCrearEventos()){ alert('No tenés permiso.'); return; }
+  var ev=S.eventos.find(function(x){return Number(x.id)===Number(id);});
+  if(!ev) return;
+  if(!confirm('¿Reactivar el encuentro del '+fmtAA(fechaSerie)+' de "'+ev.titulo+'"? Vuelve como estaba, con lo asignado.')) return;
+  try{
+    await agendaGuardarOverride(ev, fechaSerie, function(ov){ delete ov.cancelado; return ov; });
+  }catch(e){ console.error('agendaReactivarEncuentro', e); alert('No se pudo reactivar en la nube. No se cambió nada. Verificá tu conexión e intentá de nuevo.'); return; }
+  var fo=document.getElementById('agenda-form-overlay');
+  if(fo&&fo.style.display!=='none'&&typeof agendaCloseForm==='function') try{ agendaCloseForm(); }catch(e){}
+  agendaRefrescarTodo();
+  showToast('↩️ Encuentro reactivado','#16A34A');
+}
+window.agendaCancelarEncuentro=agendaCancelarEncuentro; window.agendaReactivarEncuentro=agendaReactivarEncuentro;
 
 async function agendaEliminarEvento(id, fechaOcurrencia){
   var ev=S.eventos.find(function(x){return Number(x.id)===Number(id);});
@@ -11857,6 +11997,7 @@ async function agendaEliminarEvento(id, fechaOcurrencia){
   if(esRecurrente&&fechaOcurrencia){
     var eleccion=await agendaMostrarEliminarDialog(ev,fechaOcurrencia);
     if(eleccion==='cancelar') return;
+    if(eleccion==='cancelarEncuentro') return agendaCancelarEncuentro(ev.id, fechaOcurrencia);
 
     if(eleccion==='soloFecha'){
       var snapshotExc=(ev.excepciones||[]).slice();
@@ -11950,10 +12091,11 @@ function agendaRenderOcurrenciasCard(o){
       '<div>'+
         '<div style="display:flex;align-items:center;gap:6px;flex-wrap:wrap">'+
           agendaBadgeTipoHtml(o)+
-          (o.personalizadoEsteDia?'<span style="font-size:10px;font-weight:700;padding:1px 7px;border-radius:999px;background:#FEF3C7;color:#92400E">✏️ Personalizado hoy</span>':'')+
-          '<div style="font-weight:700;font-size:14px;color:#1F2937">'+o.titulo+'</div>'+
+          (o.personalizadoEsteDia?'<span style="font-size:10px;font-weight:700;padding:1px 7px;border-radius:999px;background:#FEF3C7;color:#92400E">✏️ Solo este encuentro'+(o.movidoDesde?' · movido del '+fmtAA(o.movidoDesde):'')+'</span>':'')+
+          '<div style="font-weight:700;font-size:14px;color:'+(o.cancelado?'#9CA3AF;text-decoration:line-through':'#1F2937')+'">'+o.titulo+'</div>'+
         '</div>'+
         '<div style="font-size:12px;color:#6B7280;margin-top:2px">'+(o.hora?'🕐 '+o.hora+' · ':'')+(o.lugar?'📍 '+o.lugar:'')+'</div>'+
+        agendaCanceladoHtml(o)+
         (o.esPeriodo?'<div style="font-size:10px;color:#92400E;margin-top:2px">📆 Período: '+fmtAA(o.fechaDesde)+' al '+fmtAA(o.fechaHasta)+' — día '+o.diaDelPeriodo+' de '+o.totalDiasPeriodo+'</div>':'')+
         ((o.reemplazos&&o.reemplazos.length)?'<div style="font-size:10.5px;font-weight:700;color:#fff;background:#DC2626;display:inline-block;padding:2px 8px;border-radius:6px;margin-top:4px">🔄 Reemplaza actividad habitual en '+o.reemplazos.length+' fecha'+(o.reemplazos.length!==1?'s':'')+'</div>':'')+
         (minLabel?'<div style="font-size:11px;color:#7C3AED;margin-top:2px">🤝 '+minLabel+'</div>':'')+
@@ -11963,8 +12105,9 @@ function agendaRenderOcurrenciasCard(o){
       '</div>'+
       '<div style="display:flex;flex-direction:column;gap:4px;flex-shrink:0;align-items:flex-end">'+
         (canCrearEventos()?'<div style="display:flex;gap:4px">'+
-          '<button class="btn btn-sm" onclick="agendaAbrirForm('+o.id+',null,\''+o.fechaOcurrencia+'\')">✏️</button>'+
-          '<button onclick="agendaEliminarEvento('+o.id+',\''+o.fechaOcurrencia+'\')" style="background:none;border:1px solid #FECACA;border-radius:6px;cursor:pointer;padding:3px 8px;color:#DC2626;font-size:12px">🗑️</button>'+
+          '<button class="btn btn-sm" onclick="agendaAbrirForm('+o.id+',null,\''+(o.fechaSerie||o.fechaOcurrencia)+'\')">✏️</button>'+
+          '<button onclick="agendaEliminarEvento('+o.id+',\''+(o.fechaSerie||o.fechaOcurrencia)+'\')" style="background:none;border:1px solid #FECACA;border-radius:6px;cursor:pointer;padding:3px 8px;color:#DC2626;font-size:12px">🗑️</button>'+
+          (o.cancelado?'<button class="btn btn-sm" title="Reactivar este encuentro" onclick="agendaReactivarEncuentro('+o.id+',\''+(o.fechaSerie||o.fechaOcurrencia)+'\')">↩️</button>':'')+
           ((o.fechaOcurrencia>=today()&&agendaPuedePausar(agendaEventoPorId(o.id)))?'<button onclick="agendaPausarEvento('+o.id+')" title="Pausar: deja de repetirse desde mañana, sin perder el historial" style="background:none;border:1px solid #D1D5DB;border-radius:6px;cursor:pointer;padding:3px 8px;color:#4B5563;font-size:12px">⏸</button>':'')+
         '</div>':'')+
         btnChecklist+
@@ -13322,7 +13465,7 @@ function agendaRenderBanner(){
   if(!wrap) return;
   var hoy=new Date(); hoy.setHours(0,0,0,0);
   var en7=new Date(hoy); en7.setDate(en7.getDate()+7);
-  var ocs=agendaGetOcurrencias(hoy,en7).filter(function(o){return o.recordatorio&&o.recordatorio.activo;});
+  var ocs=agendaGetOcurrencias(hoy,en7).filter(function(o){return o.recordatorio&&o.recordatorio.activo&&!o.cancelado;});
   if(!ocs.length){ wrap.style.display='none'; return; }
   wrap.style.display='block';
   wrap.innerHTML='<div style="font-size:13px;font-weight:700;color:#1E40AF;margin-bottom:6px">🔔 Próximos eventos con recordatorio</div>'+
@@ -21072,9 +21215,9 @@ function homeOcurrenciaCardHtml(o, hoy, hoyStr, icon){
   return '<div style="display:flex;align-items:center;gap:10px;padding:8px 4px;border-bottom:1px solid #F3F4F6">'+
     '<div style="font-size:20px">'+icon+'</div>'+
     '<div style="flex:1">'+
-    '<div style="font-size:13px;font-weight:600;color:#1F2937">'+o.titulo+'</div>'+
+    '<div style="font-size:13px;font-weight:600;color:'+(o.cancelado?'#9CA3AF;text-decoration:line-through':'#1F2937')+'">'+o.titulo+'</div>'+
     '<div style="font-size:11px;color:#6B7280">'+meta.join(' · ')+'</div>'+
-    extraHtml+
+    (o.cancelado?agendaCanceladoHtml(o):extraHtml)+
     '</div>'+badge+'</div>';
 }
 
@@ -24992,10 +25135,11 @@ function cronoFechasCelebraciones(desde, hasta){
   ocs.forEach(function(o){
     if(ids.indexOf(String(o.id))===-1) return;
     if(!o.hora){ console.warn('[CRONO] El evento '+o.id+' no tiene hora: no se puede armar la celebración del '+o.fechaOcurrencia); return; }
-    var actId=cronoActIdCeleb(o.fechaOcurrencia, o.hora);
+    // Un encuentro personalizado (otro día u hora) conserva su id de la serie: lo asignado no se pierde
+    var actId=cronoActIdCeleb(o.fechaSerie||o.fechaOcurrencia, o.horaSerie||o.hora);
     if(vistos[actId]) return; vistos[actId]=1;
     out.push({actId:actId, tipo:'celebracion', fecha:o.fechaOcurrencia, horario:o.hora, nombre:o.titulo||'',
-      eventoId:o.id, fechaOcurrencia:o.fechaOcurrencia});
+      eventoId:o.id, fechaOcurrencia:o.fechaSerie||o.fechaOcurrencia, lugar:o.lugar||'', movidoDesde:o.movidoDesde||'', cancelado:o.cancelado||null});
   });
   return out.sort(function(a,b){ return a.fecha.localeCompare(b.fecha)||a.horario.localeCompare(b.horario); });
 }
@@ -25115,9 +25259,9 @@ function cronoFechasActividades(desde, hasta){
     var vistos={};
     agendaGetOcurrencias(new Date(desde+'T00:00:00'), new Date(hasta+'T23:59:59')).forEach(function(o){
       if(ids.indexOf(String(o.id))===-1) return;
-      var actId=cronoActIdEvento(o.id, o.fechaOcurrencia);
+      var actId=cronoActIdEvento(o.id, o.fechaSerie||o.fechaOcurrencia);
       if(vistos[actId]) return; vistos[actId]=1;
-      out.push({actId:actId, tipo:'evento', fecha:o.fechaOcurrencia, horario:o.hora||'', nombre:o.titulo||'', eventoId:o.id, fechaOcurrencia:o.fechaOcurrencia});
+      out.push({actId:actId, tipo:'evento', fecha:o.fechaOcurrencia, horario:o.hora||'', nombre:o.titulo||'', eventoId:o.id, fechaOcurrencia:o.fechaSerie||o.fechaOcurrencia, lugar:o.lugar||'', movidoDesde:o.movidoDesde||'', cancelado:o.cancelado||null});
     });
   }
   return out.sort(function(a,b){ return a.fecha.localeCompare(b.fecha)||String(a.horario).localeCompare(String(b.horario)); });
@@ -25168,6 +25312,8 @@ async function cronoChequearCierre(act){
 // Se vuelve a controlar EN EL MOMENTO de guardar (la pantalla pudo quedar abierta desde antes de las 00:00)
 function cronoValidarCierre(act, cer){
   return function(){
+    var actual=cronoActActual(act.actId);
+    if(actual&&actual.cancelado) throw cronoErr('CRONO_CANCELADA');
     if(!cronoActCerrada(act.fecha)) return;
     if(!cronoPuedeEditarCerrada()) throw cronoErr('CRONO_CERRADA');
     if(!cer||!cer.motivo) throw cronoErr('CRONO_CERRADA_MOTIVO');
@@ -25181,7 +25327,8 @@ function cronoEv(ev, act, cer){
 function cronoAvisarError(e){
   console.error('[CRONO]', e);
   var cod=e&&e.cod;
-  if(cod==='CRONO_CERRADA') alert('La actividad se cerró (pasó el día). Solo el Super Admin puede cambiarla. No se guardó nada.');
+  if(cod==='CRONO_CANCELADA') alert('Este encuentro está cancelado en la Agenda. No se guardó nada.');
+  else if(cod==='CRONO_CERRADA') alert('La actividad se cerró (pasó el día). Solo el Super Admin puede cambiarla. No se guardó nada.');
   else if(cod==='CRONO_CERRADA_MOTIVO') alert('La actividad se cerró mientras tenías la pantalla abierta. Volvé a intentarlo para escribir el motivo. No se guardó nada.');
   else if(cod==='CRONO_YA_RESUELTO') alert('Este pedido ya fue resuelto'+(e.por?' por '+e.por:'')+'. No se guardó tu cambio.');
   else if(cod==='CRONO_PEDIDO_ABIERTO') alert('Ya hay un pedido de cambio abierto para esta asignación. No se guardó.');
@@ -25239,6 +25386,7 @@ var CRONO_TIPOS_PEDIDO={no_puedo:'No puedo ese día', cambiar_con:'Quiero cambia
 // Resumen de una actividad: obligatorios que faltan, sin aceptar y pedidos abiertos
 function cronoResumenAct(act, tareas){
   var faltan=0, sinAceptar=0, pedidos=0;
+  if(act.cancelado) return {faltan:0, sinAceptar:0, pedidos:0};
   tareas.forEach(function(p){
     var as=cronoAsigsTarea(act.actId, p.id);
     if(act.tipo==='celebracion'&&p.obligatorio&&p.activo!==false&&!as.length) faltan++;
@@ -25352,6 +25500,9 @@ async function cronoResolverSinCambio(act, ped, respuesta, cer){
 function cronoEsc(s){ return String(s===undefined||s===null?'':s).replace(/[&<>"']/g,function(c){ return {'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]; }); }
 var cronoUI={pantalla:'involucrados', vista:'prox4', offset:0, acts:{}, unsub:null};
 var CRONO_CARD='background:#fff;border-radius:12px;padding:14px 16px;margin-bottom:12px;box-shadow:0 2px 10px rgba(0,0,0,0.08)';
+// Títulos sobre la foto de fondo: blancos con sombra para que se lean
+var CRONO_TIT='font-size:18px;font-weight:700;color:#fff;text-shadow:0 1px 3px rgba(0,0,0,.7)';
+var CRONO_SUB='color:#fff;text-shadow:0 1px 3px rgba(0,0,0,.7)';
 function openAdoracion(){
   if(!canAccessAdoracion()){ alert('No tenés acceso a Adoración.'); return; }
   cronoCargarLS();
@@ -25401,11 +25552,11 @@ function cronoRenderInvolucrados(){
   var cfg=cronoConfig(), v=cronoActividadesVista();
   cronoUI.acts={}; v.lista.forEach(function(a){ cronoUI.acts[a.actId]=a; });
   var h='<div style="display:flex;flex-wrap:wrap;align-items:center;gap:8px;margin-bottom:10px">'
-    +'<div style="font-size:18px;font-weight:700;color:#1F4E79;margin-right:auto">1. Involucrados Actividades</div>';
+    +'<div style="'+CRONO_TIT+';margin-right:auto">1. Involucrados Actividades</div>';
   if(canCronoAltaEventos()) h+=cronoBtn('📅 Alta de Eventos',"cronoIr('alta')");
   if(canCronoConfig()) h+=cronoBtn('⚙️ Tareas',"cronoIr('tareas')");
   h+='</div>';
-  h+='<div style="font-size:12px;color:#6B7280;margin:-4px 0 10px">2. Orden de Celebraciones y 3. Ensayos llegan en la próxima etapa.</div>';
+  h+='<div style="font-size:12px;'+CRONO_SUB+';margin:-4px 0 10px">2. Orden de Celebraciones y 3. Ensayos llegan en la próxima etapa.</div>';
   // Selector de vista
   var vs=[['prox4','Próximos 4'],['semana','Semana'],['mes','Mes']];
   h+='<div style="display:flex;flex-wrap:wrap;align-items:center;gap:6px;margin-bottom:12px">'+vs.map(function(x){
@@ -25413,7 +25564,7 @@ function cronoRenderInvolucrados(){
     return '<button class="btn btn-sm" style="'+(on?'background:#1F4E79;color:#fff;border-color:#1F4E79':'')+'" onclick="cronoSetVista(\''+x[0]+'\')">'+x[1]+'</button>';
   }).join('');
   if(cronoUI.vista!=='prox4') h+=cronoBtn('◀','cronoMover(-1)')+cronoBtn('▶','cronoMover(1)');
-  h+='<span style="font-size:13px;color:#374151;font-weight:600;margin-left:6px">'+cronoEsc(v.titulo)+'</span></div>';
+  h+='<span style="font-size:13px;'+CRONO_SUB+';font-weight:600;margin-left:6px">'+cronoEsc(v.titulo)+'</span></div>';
   if(!(cfg.eventosCelebracion||[]).length&&!(cfg.eventosActividad||[]).length){
     h+='<div style="'+CRONO_CARD+';color:#6B7280;font-size:13px">Todavía no hay eventos elegidos.'+(canCronoAltaEventos()?' Usá <b>📅 Alta de Eventos</b> para elegir las celebraciones y los eventos de la Agenda.':'')+'</div>';
     el.innerHTML=h; return;
@@ -25424,11 +25575,13 @@ function cronoRenderInvolucrados(){
   el.innerHTML=h;
 }
 function cronoCardAct(act){
+  if(act.cancelado) return cronoCardCancelada(act);
   var tareas=cronoTareasAdoracion(act.actId), cerrada=cronoActCerrada(act.fecha), res=cronoResumenAct(act, tareas);
   var h='<div style="'+CRONO_CARD+';margin-bottom:0;'+(cerrada?'opacity:.85;':'')+'">';
   h+='<div style="display:flex;justify-content:space-between;gap:6px;align-items:flex-start">'
     +'<div><div style="font-weight:700;color:#1F4E79">'+cronoEsc(celebFechaTxt(act.fecha))+(act.horario?' · '+cronoEsc(act.horario):'')+'</div>'
-    +'<div style="font-size:12.5px;color:#374151">'+(act.tipo==='celebracion'?'⛪ ':'📅 ')+cronoEsc(act.nombre)+'</div></div>'
+    +'<div style="font-size:12.5px;color:#374151">'+(act.tipo==='celebracion'?'⛪ ':'📅 ')+cronoEsc(act.nombre)+(act.lugar?' · 📍 '+cronoEsc(act.lugar):'')+'</div>'
+    +(act.movidoDesde?'<div style="font-size:11px;font-weight:700;color:#92400E">✏️ Solo este encuentro · movido del '+cronoEsc(fmtAA(act.movidoDesde))+'</div>':'')+'</div>'
     +(cerrada?'<span style="font-size:11px;font-weight:700;color:#6B7280;background:#F3F4F6;padding:2px 8px;border-radius:8px">🔒 Cerrada</span>':'')+'</div>';
   var partes=[];
   if(res.faltan) partes.push('<span style="color:#B91C1C;font-weight:700">Faltan '+res.faltan+'</span>');
@@ -25470,8 +25623,26 @@ function cronoCardAct(act){
   h+='</div></div>';
   return h;
 }
-function cronoActDe(actId){
-  return cronoUI.acts[actId]||(cronoFechasActividades(cronoActDesdeId(actId).fecha||cronoHoyBA(), cronoActDesdeId(actId).fecha||cronoHoyBA()).find(function(a){ return a.actId===actId; }))||cronoActInfo(actId);
+function cronoActDe(actId){ return cronoUI.acts[actId]||cronoActActual(actId); }
+// Encuentro cancelado en la Agenda: tarjeta en gris con el motivo; lo asignado se conserva y se ve en solo lectura
+function cronoCardCancelada(act){
+  var h='<div style="'+CRONO_CARD+';margin-bottom:0;background:#F3F4F6">'
+    +'<div style="font-weight:700;color:#6B7280;text-decoration:line-through">'+cronoEsc(celebFechaTxt(act.fecha))+(act.horario?' · '+cronoEsc(act.horario):'')+'</div>'
+    +'<div style="font-size:12.5px;color:#6B7280;text-decoration:line-through">'+(act.tipo==='celebracion'?'⛪ ':'📅 ')+cronoEsc(act.nombre)+'</div>'
+    +'<div style="font-size:12.5px;font-weight:700;color:#991B1B;background:#FEE2E2;display:inline-block;padding:3px 8px;border-radius:6px;margin:6px 0">❌ Cancelado: '+cronoEsc(act.cancelado.motivo||'')+'</div>';
+  var as=cronoAsigsAct(act.actId);
+  if(as.length) h+='<div style="font-size:12px;color:#6B7280">Estaban asignados: '+cronoEsc(as.map(function(a){ var p=cronoTarea(a.puestoId); return (p?p.nombre+': ':'')+cronoNombreAsig(a); }).join(' · '))+'</div>';
+  return h+'</div>';
+}
+// La actividad como está HOY en la Agenda (puede estar movida de día u hora); si ya no está, lo guardado
+function cronoActActual(actId){
+  var base=cronoActInfo(actId), f=cronoActDesdeId(actId).fecha||base.fecha;
+  if(f){
+    var d=parseLocalDate(f), a=new Date(d), b=new Date(d); a.setDate(a.getDate()-31); b.setDate(b.getDate()+31);
+    var r=cronoFechasActividades(dateToStr(a), dateToStr(b)).find(function(x){ return x.actId===actId; });
+    if(r) return r;
+  }
+  return base;
 }
 function cronoPuedeRetirar(ped){ return ped&&ped.estado==='pendiente'&&ped.creadoPor&&typeof currentUser!=='undefined'&&currentUser&&cronoMismoId(ped.creadoPor.userId,currentUser.id); }
 
@@ -25706,6 +25877,7 @@ function cronoAbrirHistorial(actId){
 
 // ── Compartir por WhatsApp (lo de Adoración): los opcionales vacíos no se muestran; los obligatorios vacíos dicen "a confirmar" ──
 function cronoTextoWA(act){
+  if(act.cancelado) return '*'+cronoActTitulo(act)+'*\n❌ Cancelado: '+(act.cancelado.motivo||'');
   var l=['*'+cronoActTitulo(act)+'*', '🎵 '+((cronoProposito(cronoPropAdoracionId())||{}).nombre||'Adoración')];
   cronoTareasAdoracion(act.actId).forEach(function(p){
     var as=cronoAsigsTarea(act.actId, p.id);
@@ -25733,7 +25905,7 @@ function cronoRenderAlta(){
   var cfg=cronoConfig(), cel=(cfg.eventosCelebracion||[]).map(String), otros=(cfg.eventosActividad||[]).map(String);
   var evs=cronoEventosElegibles();
   var h='<div style="display:flex;align-items:center;gap:8px;margin-bottom:10px"><button class="btn btn-sm" onclick="cronoIr(\'involucrados\')">◀ Volver</button>'
-    +'<div style="font-size:18px;font-weight:700;color:#1F4E79">📅 Alta de Eventos</div></div>';
+    +'<div style="'+CRONO_TIT+'">📅 Alta de Eventos</div></div>';
   h+='<div style="'+CRONO_CARD+';font-size:12.5px;color:#6B7280">Marcá los eventos de la Agenda que tienen involucrados. Cada fecha de un evento marcado aparece en Involucrados Actividades. '
     +'Una <b>Celebración</b> usa el mismo id que Asistencia Celebraciones. La Agenda no se modifica.</div>';
   function seccion(titulo, lista){
@@ -25799,7 +25971,7 @@ function cronoRenderTareas(){
   if(!canCronoConfig()){ cronoUI.pantalla='involucrados'; return cronoRender(); }
   var ps=cronoTareasOrdenadas(), adorId=cronoPropAdoracionId(), cfg=cronoConfig();
   var h='<div style="display:flex;align-items:center;gap:8px;margin-bottom:10px;flex-wrap:wrap"><button class="btn btn-sm" onclick="cronoIr(\'involucrados\')">◀ Volver</button>'
-    +'<div style="font-size:18px;font-weight:700;color:#1F4E79;margin-right:auto">⚙️ Tareas</div>'
+    +'<div style="'+CRONO_TIT+';margin-right:auto">⚙️ Tareas</div>'
     +'<button class="btn btn-primary btn-sm" onclick="cronoTareaForm(null)">＋ Agregar tarea</button></div>';
   h+='<div style="'+CRONO_CARD+';font-size:13px"><b>Propósito del módulo Adoración:</b> <select id="crono-prop-ador" onchange="cronoGuardarPropAdoracion(this.value)" style="padding:4px 6px;border:1.5px solid #E5E7EB;border-radius:8px">'
     +'<option value="">'+(adorId!==null&&!cfg.propositoAdoracionId?'(automático: '+cronoEsc((cronoProposito(adorId)||{}).nombre)+')':'(elegir)')+'</option>'
@@ -25904,7 +26076,7 @@ function cronoMisTareasDatos(){
   var items=[];
   if(me!==null) (S.crono.asig||[]).forEach(function(a){
     if(!a||!cronoMismoId(a.personaId,me)) return;
-    var act=cronoActInfo(a.actId); if(!act.fecha||act.fecha<hoy) return;
+    var act=cronoActActual(a.actId); if(!act.fecha||act.fecha<hoy) return;
     if(a.vigente===false){
       // reemplazada por un pedido con cambio: se informa el resultado
       var pc=cronoPedidosDe(a.id).find(function(p){ return p.estado==='con_cambio'; });
@@ -25918,7 +26090,7 @@ function cronoMisTareasDatos(){
     if(!p||!p.creadoPor||!cronoMismoId(p.creadoPor.userId,uid)) return;
     var a=p.asigId?cronoAsig(p.asigId):null;
     if(a&&cronoMismoId(a.personaId,me)) return;
-    var act=cronoActInfo(p.actId); if(!act.fecha||act.fecha<hoy) return;
+    var act=cronoActActual(p.actId); if(!act.fecha||act.fecha<hoy) return;
     items.push({tipo:'pedido', ped:p, act:act});
   });
   return items.sort(function(x,y){ return (x.act.fecha+x.act.horario).localeCompare(y.act.fecha+y.act.horario); });
@@ -25933,7 +26105,9 @@ function renderHomeCronoMisTareas(){
     items.forEach(function(it){
       var p=cronoTarea(it.a?it.a.puestoId:it.ped.puestoId)||{nombre:'(tarea)'};
       h+='<div style="border-top:1px solid #F1F5F9;padding:7px 0;font-size:13px"><div style="color:#6B7280;font-size:12px">'+cronoEsc(cronoActTitulo(it.act))+'</div>';
-      if(it.tipo==='asig'){
+      if(it.act.cancelado){
+        h+='<div><b>'+cronoEsc(p.nombre)+'</b> · <span style="font-weight:700;color:#991B1B">❌ Cancelado: '+cronoEsc(it.act.cancelado.motivo||'')+'</span></div>';
+      } else if(it.tipo==='asig'){
         var est=cronoEstadoAsig(it.a), ped=cronoPedidoAbierto(it.a.id), cerr=cronoActCerrada(it.act.fecha), id=cronoEsc(it.a.id);
         h+='<div style="display:flex;flex-wrap:wrap;align-items:center;gap:6px"><b>'+cronoEsc(p.nombre)+'</b> '+cronoBadge(est);
         if(!cerr&&est==='pendiente') h+=cronoBtn('✅ Acepto',"cronoAccionAceptar('"+id+"','persona')",'background:#16A34A;color:#fff;border-color:#16A34A');

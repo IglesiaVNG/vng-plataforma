@@ -1050,7 +1050,7 @@ console.log('Firebase: initialized OK');
 // IMPORTANTE: cambiar este valor cada vez que se publique una versión nueva del archivo
 // (alcanza con la fecha; si se publica más de una vez el mismo día, agregar una letra/número).
 // Sin este cambio, la app no se da cuenta de que hay una versión más nueva dando vueltas.
-const APP_VERSION = '2026-08-24-zzzzz7';
+const APP_VERSION = '2026-08-24-zzzzz8';
 window._vngUpdating = false;
 async function fbCheckVersion(){
   try{
@@ -1240,7 +1240,8 @@ const MODULES_PERM=[
     {key:'crono_asignar_conexion',  label:'Asignar Anfitriones, Mesa de Conexión y Recepción'},
     {key:'crono_asignar_pastoral',  label:'Asignar Mensaje, Anuncios y Momentos especiales'},
     {key:'crono_asignar_compa',     label:'Asignar las tareas de Compañerismo (reservado para más adelante)'},
-    {key:'crono_orden_editar',      label:'Editar el Orden de la celebración (momentos y canciones)'},
+    {key:'crono_orden_editar',      label:'Editar el Orden de la celebración (momentos y canciones) (Líder Propósito: solo en el Propósito que lidera)'},
+    {key:'crono_canciones',         label:'🎵 Canciones: agregar y editar el Cancionero (Líder Propósito: solo en el Propósito que lidera)'},
     {key:'crono_config',            label:'⚙️ Configurar el módulo (tareas, celebraciones, orden habitual)'},
     {key:'crono_editar_cerrada',    label:'🔒 Editar una actividad ya cerrada (pide motivo y queda en el historial)'},
   ]},
@@ -1426,7 +1427,7 @@ function permisosCompletarFaltantes(){
   // 'si' = valores del casillero original que alcanzan para heredar "Ejecuta" en el nuevo.
   // Valor por defecto de un casillero para una Función: DEFAULT_PERMISOS y, para la Función automática
   // Líder Propósito (su id no es fijo: se reconoce con funcLiderPropositoId), los del Cronograma (zzzzz6).
-  var DEFAULT_LP={crono_home_involucrados:'ejecuta',crono_home_orden:'ejecuta',crono_asignar_adoracion:'ejecuta',crono_orden_editar:'ejecuta'};
+  var DEFAULT_LP={crono_home_involucrados:'ejecuta',crono_home_orden:'ejecuta',crono_asignar_adoracion:'ejecuta',crono_orden_editar:'ejecuta',crono_canciones:'ejecuta'};
   function permDefaultDe(roleId, key){
     var d=DEFAULT_PERMISOS[roleId];
     if(d&&d[key]) return d[key];
@@ -25142,7 +25143,8 @@ function cronoFechasCelebraciones(desde, hasta){
     var actId=cronoActIdCeleb(o.fechaSerie||o.fechaOcurrencia, o.horaSerie||o.hora);
     if(vistos[actId]) return; vistos[actId]=1;
     out.push({actId:actId, tipo:'celebracion', fecha:o.fechaOcurrencia, horario:o.hora, nombre:o.titulo||'',
-      eventoId:o.id, fechaOcurrencia:o.fechaSerie||o.fechaOcurrencia, lugar:o.lugar||'', movidoDesde:o.movidoDesde||'', cancelado:o.cancelado||null});
+      eventoId:o.id, fechaOcurrencia:o.fechaSerie||o.fechaOcurrencia, lugar:o.lugar||'', movidoDesde:o.movidoDesde||'', cancelado:o.cancelado||null,
+      mensaje:(o.mensajeAsignados||[]).slice()});
   });
   return out.sort(function(a,b){ return a.fecha.localeCompare(b.fecha)||a.horario.localeCompare(b.horario); });
 }
@@ -25160,7 +25162,7 @@ function cronoPuedeEditarCerrada(){ return isSuperAdmin()||canEjecutar('crono_ed
 function canAccessAdoracion(){
   if(isSuperAdmin()) return true;
   if(['crono_home_involucrados','crono_home_orden','crono_asignar_adoracion','crono_asignar_conexion','crono_asignar_pastoral',
-    'crono_asignar_compa','crono_orden_editar','crono_config','crono_editar_cerrada'].some(function(k){ return canScreen(k); })) return true;
+    'crono_asignar_compa','crono_orden_editar','crono_canciones','crono_config','crono_editar_cerrada'].some(function(k){ return canScreen(k); })) return true;
   // 1.1: el equipo de Adoración ve lo suyo en solo lectura (Traspaso, sección 4: "Vista de su área")
   return cronoSoyDelEquipoAdoracion();
 }
@@ -25331,6 +25333,13 @@ function cronoAvisarError(e){
   console.error('[CRONO]', e);
   var cod=e&&e.cod;
   if(cod==='CRONO_CANCELADA') alert('Este encuentro está cancelado en la Agenda. No se guardó nada.');
+  else if(cod==='CRONO_ORDEN_YA') alert('Esta celebración ya tiene orden (lo cargó otra persona recién). Se muestra el que está guardado.');
+  else if(cod==='CRONO_SIN_PERMISO_CANCIONES') alert('No tenés permiso para agregar o editar canciones del Cancionero.');
+  else if(cod==='CRONO_CANCION_TITULO') alert('Escribí el título de la canción.');
+  else if(cod==='CRONO_CANCION_FALTA') alert('Elegí una canción.');
+  else if(cod==='CRONO_CANCION_DUP') alert('Ya hay una canción con ese título en el Cancionero.');
+  else if(cod==='CRONO_LINK') alert('El enlace tiene que empezar con http:// o https://');
+  else if(cod==='CRONO_INDIC_VACIA') alert('Escribí la indicación.');
   else if(cod==='CRONO_CERRADA') alert('La actividad se cerró (pasó el día). Solo el Super Admin puede cambiarla. No se guardó nada.');
   else if(cod==='CRONO_CERRADA_MOTIVO') alert('La actividad se cerró mientras tenías la pantalla abierta. Volvé a intentarlo para escribir el motivo. No se guardó nada.');
   else if(cod==='CRONO_YA_RESUELTO') alert('Este pedido ya fue resuelto'+(e.por?' por '+e.por:'')+'. No se guardó tu cambio.');
@@ -25501,7 +25510,7 @@ async function cronoResolverSinCambio(act, ped, respuesta, cer){
 
 // ════ Pantallas ════
 function cronoEsc(s){ return String(s===undefined||s===null?'':s).replace(/[&<>"']/g,function(c){ return {'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]; }); }
-var cronoUI={pantalla:'involucrados', vista:'prox4', offset:0, acts:{}, unsub:null};
+var cronoUI={pantalla:'involucrados', vista:'prox4', offset:0, acts:{}, unsub:null, ordenAct:null, buscarCancion:''};
 var CRONO_CARD='background:#fff;border-radius:12px;padding:14px 16px;margin-bottom:12px;box-shadow:0 2px 10px rgba(0,0,0,0.08)';
 // Títulos sobre la foto de fondo: blancos con sombra para que se lean
 var CRONO_TIT='font-size:18px;font-weight:700;color:#fff;text-shadow:0 1px 3px rgba(0,0,0,.7)';
@@ -25523,7 +25532,7 @@ function cronoEscucharEnVivo(){
   try{
     cronoUI.unsub=window.fbCronoEscuchar(function(){
       if(!document.getElementById('crono-content')){ try{ cronoUI.unsub&&cronoUI.unsub(); }catch(e){} cronoUI.unsub=null; return; }
-      if(cronoUI.pantalla==='involucrados') cronoRender();
+      if(['involucrados','orden','orden_act','canciones'].indexOf(cronoUI.pantalla)>=0&&!document.getElementById('crono-ov')) cronoRender();
     });
   }catch(e){ console.warn('cronoEscucharEnVivo', e); }
 }
@@ -25536,6 +25545,9 @@ function cronoRefrescar(){
 function cronoRender(){
   if(cronoUI.pantalla==='alta') return cronoRenderAlta();
   if(cronoUI.pantalla==='tareas') return cronoRenderTareas();
+  if(cronoUI.pantalla==='orden') return cronoRenderOrdenLista();
+  if(cronoUI.pantalla==='orden_act') return cronoRenderOrdenAct();
+  if(cronoUI.pantalla==='canciones') return cronoRenderCanciones();
   return cronoRenderInvolucrados();
 }
 function cronoIr(pantalla){ cronoUI.pantalla=pantalla; cronoRender(); }
@@ -25554,12 +25566,11 @@ function cronoRenderInvolucrados(){
   var el=document.getElementById('crono-content'); if(!el) return;
   var cfg=cronoConfig(), v=cronoActividadesVista();
   cronoUI.acts={}; v.lista.forEach(function(a){ cronoUI.acts[a.actId]=a; });
-  var h='<div style="display:flex;flex-wrap:wrap;align-items:center;gap:8px;margin-bottom:10px">'
+  var h=cronoTabsHtml('involucrados')+'<div style="display:flex;flex-wrap:wrap;align-items:center;gap:8px;margin-bottom:10px">'
     +'<div style="'+CRONO_TIT+';margin-right:auto">1. Involucrados Actividades</div>';
   if(canCronoAltaEventos()) h+=cronoBtn('📅 Alta de Eventos',"cronoIr('alta')");
   if(canCronoConfig()) h+=cronoBtn('⚙️ Tareas',"cronoIr('tareas')");
   h+='</div>';
-  h+='<div style="font-size:12px;'+CRONO_SUB+';margin:-4px 0 10px">2. Orden de Celebraciones y 3. Ensayos llegan en la próxima etapa.</div>';
   // Selector de vista
   var vs=[['prox4','Próximos 4'],['semana','Semana'],['mes','Mes']];
   h+='<div style="display:flex;flex-wrap:wrap;align-items:center;gap:6px;margin-bottom:12px">'+vs.map(function(x){
@@ -25856,11 +25867,19 @@ function cronoEnviarPedido(actId, puestoId, asigId){
 
 // ── Historial de una actividad (fecha, hora de Buenos Aires, usuario y qué cambió) ──
 var CRONO_ACCIONES={asig_crear:'Asignó', asig_quitar:'Quitó', asig_cambiar:'Reemplazó', acept_persona:'Aceptó', acept_lider:'Marcó aceptado (me lo confirmó)',
-  pedido_crear:'Pidió un cambio', pedido_con_cambio:'Resolvió el pedido con cambio', pedido_sin_cambio:'Resolvió el pedido sin cambio', pedido_retirar:'Retiró el pedido'};
+  pedido_crear:'Pidió un cambio', pedido_con_cambio:'Resolvió el pedido con cambio', pedido_sin_cambio:'Resolvió el pedido sin cambio', pedido_retirar:'Retiró el pedido',
+  orden_desde_plantilla:'Cargó el orden habitual', momento_crear:'Agregó el momento', momento_editar:'Editó el momento', momento_quitar:'Quitó el momento', momento_mover:'Movió el momento',
+  item_crear:'Agregó la canción', item_editar:'Editó la canción', item_quitar:'Quitó la canción', item_mover:'Movió la canción',
+  indic_crear:'Agregó una indicación', indic_quitar:'Quitó una indicación',
+  repertorio_crear:'Sumó al Cancionero', repertorio_editar:'Editó en el Cancionero', repertorio_tono:'Cambió el tono por defecto',
+  repertorio_inactivar:'Inactivó en el Cancionero', repertorio_activar:'Activó en el Cancionero', repertorio_eliminar:'Eliminó del Cancionero'};
 function cronoTextoLog(l){
   var acc=l.accion==='cerrada_editar'?(CRONO_ACCIONES[l.sub]||l.sub||'Cambio')+' (actividad cerrada)':(CRONO_ACCIONES[l.accion]||l.accion);
   var d=l.despues||{}, a=l.antes||{}, partes=[];
   var tarea=d.tarea||a.tarea; if(tarea) partes.push(tarea);
+  var mom=d.momento||a.momento; if(mom) partes.push(mom+((d.hora||'')?' '+d.hora:''));
+  var can=d.cancion||a.cancion; if(can) partes.push(can+(d.tono?' ('+(a.tono&&l.accion==='repertorio_tono'?a.tono+' → ':'')+d.tono+')':''));
+  if(d.texto||a.texto) partes.push(d.texto||a.texto);
   if((l.accion==='asig_cambiar'||l.sub==='asig_cambiar'||l.accion==='pedido_con_cambio'||l.sub==='pedido_con_cambio')&&a.persona) partes.push(a.persona+' → '+(d.persona||''));
   else if(d.persona||a.persona) partes.push(d.persona||a.persona);
   if(d.tipo) partes.push(d.tipo+(d.con?' (con '+d.con+')':''));
@@ -25887,7 +25906,7 @@ function cronoTextoWA(act){
     if(!as.length){ if(p.obligatorio&&act.tipo==='celebracion') l.push('• '+p.nombre+': a confirmar'); return; }
     l.push('• '+p.nombre+': '+as.map(cronoNombreAsig).join(', '));
   });
-  return l.join('\n');
+  return l.join('\n')+(typeof cronoTextoOrdenWA==='function'?cronoTextoOrdenWA(act):'');
 }
 function cronoCompartirWA(actId){ window.open('https://wa.me/?text='+encodeURIComponent(cronoTextoWA(cronoActDe(actId))),'_blank'); }
 
@@ -26111,6 +26130,7 @@ function renderHomeCronoMisTareas(){
       if(it.act.cancelado){
         h+='<div><b>'+cronoEsc(p.nombre)+'</b> · <span style="font-weight:700;color:#991B1B">❌ Cancelado: '+cronoEsc(it.act.cancelado.motivo||'')+'</span></div>';
       } else if(it.tipo==='asig'){
+        if(typeof cronoMomentosAct==='function'&&cronoMomentosAct(it.a.actId).length) h+='<div style="float:right">'+cronoBtn('🎵 Ver orden',"cronoVistaMusicos('"+cronoEsc(it.a.actId)+"')")+'</div>';
         var est=cronoEstadoAsig(it.a), ped=cronoPedidoAbierto(it.a.id), cerr=cronoActCerrada(it.act.fecha), id=cronoEsc(it.a.id);
         h+='<div style="display:flex;flex-wrap:wrap;align-items:center;gap:6px"><b>'+cronoEsc(p.nombre)+'</b> '+cronoBadge(est);
         if(!cerr&&est==='pendiente') h+=cronoBtn('✅ Acepto',"cronoAccionAceptar('"+id+"','persona')",'background:#16A34A;color:#fff;border-color:#16A34A');
@@ -26134,6 +26154,523 @@ function renderHomeCronoMisTareas(){
   }catch(e){ console.warn('renderHomeCronoMisTareas', e); wrap.innerHTML=''; }
 }
 window.renderHomeCronoMisTareas=renderHomeCronoMisTareas;
+
+// ════ 1.2 · Orden de Celebraciones y Canciones (zzzzz8) ════
+// Decidido con Marito (13/12/26): momentos con hora ESTIMADA manual (sin duraciones automáticas); "Alabanza" y
+// "Adoración" se llaman "Canciones"; Cancionero (gdv_repertorio) con link y tono por defecto, que se alimenta desde el
+// orden y se actualiza si el tono cambia en una celebración; agregan/editan canciones solo con el casillero
+// crono_canciones (Líder Propósito: solo en el Propósito que lidera). Ensayos, en la subida siguiente.
+var CRONO_ORDEN_HABITUAL=[
+  {nombre:'Bienvenida', esMusica:false},
+  {nombre:'Canciones', esMusica:true},
+  {nombre:'Anuncios y Ofrendas', esMusica:false},
+  {nombre:'Canciones', esMusica:true},
+  {nombre:'Mensaje', esMusica:false, esMensaje:true},
+  {nombre:'Canción final', esMusica:true}
+];
+var CRONO_NOTAS=['C','C#','D','Eb','E','F','F#','G','Ab','A','Bb','B'];
+var CRONO_NOTAS_LAT={'C':'Do','C#':'Do#','D':'Re','Eb':'Mib','E':'Mi','F':'Fa','F#':'Fa#','G':'Sol','Ab':'Lab','A':'La','Bb':'Sib','B':'Si'};
+// Tono {nota:'D', modo:'mayor'|'menor'} → "Re (D)" / "Re m (Dm)" (notación "las dos")
+function cronoTonoTxt(t){
+  if(!t||!t.nota||!CRONO_NOTAS_LAT[t.nota]) return '';
+  var m=t.modo==='menor';
+  return CRONO_NOTAS_LAT[t.nota]+(m?' m':'')+' ('+t.nota+(m?'m':'')+')';
+}
+function cronoTonoIgual(a,b){ return !!a&&!!b&&a.nota===b.nota&&(a.modo||'mayor')===(b.modo||'mayor'); }
+function cronoTonoSelectHtml(id, t){
+  var h='<select id="'+id+'" style="padding:6px;border:1.5px solid #E5E7EB;border-radius:8px"><option value="">(sin tono)</option>';
+  ['mayor','menor'].forEach(function(mo){
+    CRONO_NOTAS.forEach(function(n){
+      var v=n+'|'+mo, sel=t&&t.nota===n&&(t.modo||'mayor')===mo;
+      h+='<option value="'+v+'"'+(sel?' selected':'')+'>'+cronoEsc(cronoTonoTxt({nota:n,modo:mo}))+'</option>';
+    });
+  });
+  return h+'</select>';
+}
+function cronoTonoLeer(id){ var v=(document.getElementById(id)||{}).value||''; if(!v) return null; var p=v.split('|'); return {nota:p[0], modo:p[1]||'mayor'}; }
+function cronoLinkOk(u){ u=String(u||'').trim(); return !u||/^https?:\/\/\S+$/i.test(u); }
+
+// ── Permisos: Orden y Canciones, por la matriz (Líder Propósito solo en el Propósito que lidera) ──
+function cronoPermAdoracion(key){
+  if(isSuperAdmin()) return true;
+  if(!canEjecutar(key)) return false;
+  var lp=(typeof funcLiderPropositoId==='function')?funcLiderPropositoId():null;
+  if(cronoPermPorOtraFuncion(key, lp)) return true;
+  return cronoLideraProposito(cronoPropAdoracionId());
+}
+function cronoPuedeEditarOrden(){ return cronoPermAdoracion('crono_orden_editar'); }
+function cronoPuedeCanciones(){ return cronoPermAdoracion('crono_canciones'); }
+
+// ── Datos del orden ──
+function cronoMomentosAct(actId){ return (S.crono.momentos||[]).filter(function(m){ return m&&m.actId===actId; }).sort(function(a,b){ return (Number(a.orden)||0)-(Number(b.orden)||0); }); }
+function cronoItemsMomento(momId){ return (S.crono.items||[]).filter(function(i){ return i&&i.momentoId===momId; }).sort(function(a,b){ return (Number(a.orden)||0)-(Number(b.orden)||0); }); }
+function cronoIndicMomento(momId){ return (S.crono.indic||[]).filter(function(i){ return i&&i.momentoId===momId; }).sort(function(a,b){ return (Number(a.orden)||0)-(Number(b.orden)||0); }); }
+function cronoCancion(id){ return (S.crono.repertorio||[]).find(function(c){ return c&&c.id===id; })||null; }
+function cronoMomento(id){ return (S.crono.momentos||[]).find(function(m){ return m&&m.id===id; })||null; }
+function cronoItem(id){ return (S.crono.items||[]).find(function(m){ return m&&m.id===id; })||null; }
+function cronoCancionesOrdenadas(soloActivas){
+  return (S.crono.repertorio||[]).filter(function(c){ return c&&(!soloActivas||c.activa!==false); })
+    .sort(function(a,b){ return normName(a.titulo).localeCompare(normName(b.titulo)); });
+}
+// Última vez que se usó una canción (fecha de la actividad más reciente con esa canción)
+function cronoCancionUltimaVez(cid){
+  var f='';
+  (S.crono.items||[]).forEach(function(i){ if(i&&i.cancionId===cid){ var a=cronoActInfo(i.actId).fecha||''; if(a>f) f=a; } });
+  return f;
+}
+// "Usada" = está en algún orden o lo estuvo alguna vez (historial): entonces se inactiva, no se elimina
+function cronoCancionUsada(cid){
+  if((S.crono.items||[]).some(function(i){ return i&&i.cancionId===cid; })) return true;
+  return (S.crono.log||[]).some(function(l){ return l&&l.entidad===CRONO_K.items&&l.despues&&l.despues.cancionId===cid; });
+}
+function cronoMensajeTxt(act){
+  return (act&&act.mensaje||[]).map(function(p){
+    if(p&&p.tipo==='miembro'){ var m=cronoMiembro(p.id); return m?fullName(m):''; }
+    return p&&p.nombre?p.nombre:'';
+  }).filter(Boolean).join(', ');
+}
+// Personas asignadas en la actividad (para elegir quién canta)
+function cronoPersonasAct(actId){
+  var v={}, out=[];
+  cronoAsigsAct(actId).forEach(function(a){
+    var k=a.personaId!=null&&a.personaId!==''?'p'+a.personaId:'n'+a.nombreLibre;
+    if(v[k]) return; v[k]=1; out.push({personaId:a.personaId, nombre:cronoNombreAsig(a).replace(/ \(invitado\)$/,'')});
+  });
+  return out.sort(function(a,b){ return a.nombre.localeCompare(b.nombre); });
+}
+function cronoVozTxt(it){
+  if(!it) return '';
+  if(it.vozPersonaId!=null&&it.vozPersonaId!==''){ var m=cronoMiembro(it.vozPersonaId); return m?fullName(m):(it.vozNombre||''); }
+  return it.vozNombre||'';
+}
+
+// ── Guardados del orden (todos por cronoLote, con cierre/cancelación controlados al guardar) ──
+async function cronoOrdenDesdeHabitual(act, cer){
+  if(cronoMomentosAct(act.actId).length) throw cronoErr('CRONO_ORDEN_YA');
+  var ops=cronoOpAct(act);
+  CRONO_ORDEN_HABITUAL.forEach(function(m,i){
+    ops.push({clave:CRONO_K.momentos, registro:{id:cronoNuevoId('cm'), actId:act.actId, nombre:m.nombre, esMusica:!!m.esMusica, esMensaje:!!m.esMensaje,
+      orden:i+1, hora:'', nota:'', origen:'plantilla'}});
+  });
+  return cronoLote(ops, [cronoEv({accion:'orden_desde_plantilla', entidad:CRONO_K.momentos, despues:{momentos:CRONO_ORDEN_HABITUAL.length}}, act, cer)],
+    {antes:cronoValidarCierre(act, cer), validarNube:function(docs){
+      var l=[]; try{ l=JSON.parse((docs.cronograma||{})[CRONO_K.momentos]||'[]')||[]; }catch(e){}
+      if(l.some(function(m){ return m&&m.actId===act.actId; })) throw cronoErr('CRONO_ORDEN_YA');
+    }});
+}
+async function cronoGuardarMomento(act, datos, cer){
+  var previo=datos.id?cronoMomento(datos.id):null;
+  var reg={actId:act.actId, nombre:String(datos.nombre||'').trim(), esMusica:!!datos.esMusica, esMensaje:!!datos.esMensaje,
+    hora:String(datos.hora||''), nota:String(datos.nota||'').trim()};
+  if(previo) reg.id=previo.id;
+  else { reg.id=cronoNuevoId('cm'); reg.origen='manual'; reg.orden=cronoMomentosAct(act.actId).reduce(function(m,x){ return Math.max(m,Number(x.orden)||0); },0)+1; }
+  return cronoLote(cronoOpAct(act).concat([{clave:CRONO_K.momentos, registro:reg}]),
+    [cronoEv({accion:previo?'momento_editar':'momento_crear', entidad:CRONO_K.momentos, entidadId:reg.id, antes:previo?{momento:previo.nombre, hora:previo.hora||''}:undefined, despues:{momento:reg.nombre, hora:reg.hora}}, act, cer)],
+    {antes:cronoValidarCierre(act, cer)});
+}
+async function cronoQuitarMomento(act, mom, cer){
+  var ops=[{clave:CRONO_K.momentos, quitar:mom.id}];
+  cronoItemsMomento(mom.id).forEach(function(i){ ops.push({clave:CRONO_K.items, quitar:i.id}); });
+  cronoIndicMomento(mom.id).forEach(function(i){ ops.push({clave:CRONO_K.indic, quitar:i.id}); });
+  return cronoLote(ops, [cronoEv({accion:'momento_quitar', entidad:CRONO_K.momentos, entidadId:mom.id, antes:{momento:mom.nombre, canciones:cronoItemsMomento(mom.id).length}}, act, cer)],
+    {antes:cronoValidarCierre(act, cer)});
+}
+// Mover dentro de una lista ordenada: renumera 1, 2, 3… (un solo evento)
+function cronoOpsRenumerar(clave, lista, i, dir){
+  var j=i+dir; if(i<0||j<0||j>=lista.length) return [];
+  var n=lista.slice(); var t=n[i]; n[i]=n[j]; n[j]=t;
+  var ops=[]; n.forEach(function(x,k){ if(Number(x.orden)!==k+1) ops.push({clave:clave, registro:{id:x.id, orden:k+1}}); });
+  return ops;
+}
+async function cronoMoverMomento(act, momId, dir, cer){
+  var l=cronoMomentosAct(act.actId), i=l.findIndex(function(m){ return m.id===momId; });
+  var ops=cronoOpsRenumerar(CRONO_K.momentos, l, i, dir); if(!ops.length) return;
+  return cronoLote(ops, [cronoEv({accion:'momento_mover', entidad:CRONO_K.momentos, entidadId:momId, despues:{momento:l[i].nombre, dir:dir}}, act, cer)], {antes:cronoValidarCierre(act, cer)});
+}
+// Canción en un momento. datos: {id?, cancionId | nueva:{titulo,artista,youtube}, tono, vozPersonaId, vozNombre, nota}
+// Si la canción es nueva, se suma al Cancionero; si el tono difiere del de por defecto, el Cancionero se actualiza.
+async function cronoGuardarItem(act, mom, datos, cer){
+  var previo=datos.id?cronoItem(datos.id):null, ops=cronoOpAct(act), evs=[];
+  var cid=datos.cancionId, can=cid?cronoCancion(cid):null;
+  if(!can&&datos.nueva){
+    if(!cronoPuedeCanciones()) throw cronoErr('CRONO_SIN_PERMISO_CANCIONES');
+    var tit=String(datos.nueva.titulo||'').trim();
+    if(tit.length<2) throw cronoErr('CRONO_CANCION_TITULO');
+    var dup=cronoCancionesOrdenadas(false).find(function(c){ return normName(c.titulo)===normName(tit); });
+    if(dup){ can=dup; cid=dup.id; }
+    else {
+      can={id:cronoNuevoId('cs'), titulo:tit, artista:String(datos.nueva.artista||'').trim(), youtube:String(datos.nueva.youtube||'').trim(), tonoHabitual:datos.tono||null, activa:true};
+      cid=can.id;
+      ops.push({clave:CRONO_K.repertorio, registro:can});
+      evs.push({accion:'repertorio_crear', entidad:CRONO_K.repertorio, entidadId:cid, despues:{cancion:tit}});
+    }
+  }
+  if(!can) throw cronoErr('CRONO_CANCION_FALTA');
+  // Tono distinto al de por defecto → se actualiza el Cancionero (lo pidió Marito)
+  if(datos.tono&&evs.length===0&&!cronoTonoIgual(datos.tono, can.tonoHabitual)){
+    ops.push({clave:CRONO_K.repertorio, registro:{id:can.id, tonoHabitual:datos.tono}});
+    evs.push({accion:'repertorio_tono', entidad:CRONO_K.repertorio, entidadId:can.id, antes:{cancion:can.titulo, tono:cronoTonoTxt(can.tonoHabitual)}, despues:{cancion:can.titulo, tono:cronoTonoTxt(datos.tono)}});
+  }
+  var voz=datos.vozPersonaId!=null&&datos.vozPersonaId!==''?cronoMiembro(datos.vozPersonaId):null;
+  var reg={actId:act.actId, momentoId:mom.id, cancionId:cid, tono:datos.tono||null,
+    vozPersonaId:voz?voz.id:null, vozNombre:voz?fullName(voz):String(datos.vozNombre||''), nota:String(datos.nota||'').trim()};
+  if(previo) reg.id=previo.id;
+  else { reg.id=cronoNuevoId('ci'); reg.orden=cronoItemsMomento(mom.id).reduce(function(m,x){ return Math.max(m,Number(x.orden)||0); },0)+1; }
+  ops.push({clave:CRONO_K.items, registro:reg});
+  evs.unshift({accion:previo?'item_editar':'item_crear', entidad:CRONO_K.items, entidadId:reg.id,
+    despues:{momento:mom.nombre, cancion:can.titulo, cancionId:cid, tono:cronoTonoTxt(reg.tono), persona:reg.vozNombre}});
+  return cronoLote(ops, evs.map(function(e){ return cronoEv(e, act, cer); }), {antes:cronoValidarCierre(act, cer)});
+}
+async function cronoQuitarItem(act, it, cer){
+  var c=cronoCancion(it.cancionId), mom=cronoMomento(it.momentoId);
+  return cronoLote([{clave:CRONO_K.items, quitar:it.id}], [cronoEv({accion:'item_quitar', entidad:CRONO_K.items, entidadId:it.id, antes:{momento:mom?mom.nombre:'', cancion:c?c.titulo:''}}, act, cer)], {antes:cronoValidarCierre(act, cer)});
+}
+async function cronoMoverItem(act, itId, dir, cer){
+  var it=cronoItem(itId); if(!it) return;
+  var l=cronoItemsMomento(it.momentoId), i=l.findIndex(function(x){ return x.id===itId; });
+  var ops=cronoOpsRenumerar(CRONO_K.items, l, i, dir); if(!ops.length) return;
+  var c=cronoCancion(it.cancionId);
+  return cronoLote(ops, [cronoEv({accion:'item_mover', entidad:CRONO_K.items, entidadId:itId, despues:{cancion:c?c.titulo:'', dir:dir}}, act, cer)], {antes:cronoValidarCierre(act, cer)});
+}
+async function cronoGuardarIndic(act, mom, puestoId, texto, cer){
+  texto=String(texto||'').trim(); if(!texto) throw cronoErr('CRONO_INDIC_VACIA');
+  var p=cronoTarea(puestoId);
+  var reg={id:cronoNuevoId('cx'), actId:act.actId, momentoId:mom.id, puestoId:puestoId, texto:texto,
+    orden:cronoIndicMomento(mom.id).reduce(function(m,x){ return Math.max(m,Number(x.orden)||0); },0)+1};
+  return cronoLote([{clave:CRONO_K.indic, registro:reg}], [cronoEv({accion:'indic_crear', entidad:CRONO_K.indic, entidadId:reg.id, despues:{momento:mom.nombre, tarea:p?p.nombre:'Todos', texto:texto}}, act, cer)], {antes:cronoValidarCierre(act, cer)});
+}
+async function cronoQuitarIndic(act, ind, cer){
+  var p=cronoTarea(ind.puestoId), mom=cronoMomento(ind.momentoId);
+  return cronoLote([{clave:CRONO_K.indic, quitar:ind.id}], [cronoEv({accion:'indic_quitar', entidad:CRONO_K.indic, entidadId:ind.id, antes:{momento:mom?mom.nombre:'', tarea:p?p.nombre:'Todos', texto:ind.texto}}, act, cer)], {antes:cronoValidarCierre(act, cer)});
+}
+// Cancionero (ABM): alta/edición; quitar = eliminar si nunca se usó, inactivar si ya se usó
+async function cronoGuardarCancion(datos){
+  if(!cronoPuedeCanciones()) throw cronoErr('CRONO_SIN_PERMISO_CANCIONES');
+  var tit=String(datos.titulo||'').trim(); if(tit.length<2) throw cronoErr('CRONO_CANCION_TITULO');
+  if(!cronoLinkOk(datos.youtube)) throw cronoErr('CRONO_LINK');
+  if(cronoCancionesOrdenadas(false).some(function(c){ return c.id!==datos.id&&normName(c.titulo)===normName(tit); })) throw cronoErr('CRONO_CANCION_DUP');
+  var previo=datos.id?cronoCancion(datos.id):null;
+  var reg={id:previo?previo.id:cronoNuevoId('cs'), titulo:tit, artista:String(datos.artista||'').trim(), youtube:String(datos.youtube||'').trim(), tonoHabitual:datos.tonoHabitual||null};
+  if(!previo) reg.activa=true;
+  return cronoLote([{clave:CRONO_K.repertorio, registro:reg}], [{accion:previo?'repertorio_editar':'repertorio_crear', entidad:CRONO_K.repertorio, entidadId:reg.id, despues:{cancion:tit, tono:cronoTonoTxt(reg.tonoHabitual)}}]);
+}
+async function cronoQuitarCancion(cid){
+  if(!cronoPuedeCanciones()) throw cronoErr('CRONO_SIN_PERMISO_CANCIONES');
+  var c=cronoCancion(cid); if(!c) return;
+  if(cronoCancionUsada(cid)) return cronoLote([{clave:CRONO_K.repertorio, registro:{id:cid, activa:false}}], [{accion:'repertorio_inactivar', entidad:CRONO_K.repertorio, entidadId:cid, despues:{cancion:c.titulo}}]);
+  return cronoLote([{clave:CRONO_K.repertorio, quitar:cid}], [{accion:'repertorio_eliminar', entidad:CRONO_K.repertorio, entidadId:cid, antes:{cancion:c.titulo}}]);
+}
+async function cronoActivarCancion(cid){
+  if(!cronoPuedeCanciones()) throw cronoErr('CRONO_SIN_PERMISO_CANCIONES');
+  var c=cronoCancion(cid); if(!c) return;
+  return cronoLote([{clave:CRONO_K.repertorio, registro:{id:cid, activa:true}}], [{accion:'repertorio_activar', entidad:CRONO_K.repertorio, entidadId:cid, despues:{cancion:c.titulo}}]);
+}
+
+// ── Pestañas del módulo ──
+function cronoTabsHtml(activa){
+  var tabs=[['involucrados','1. Involucrados Actividades'],['orden','2. Orden de Celebraciones'],['canciones','🎵 Canciones']];
+  return '<div style="display:flex;flex-wrap:wrap;gap:6px;margin-bottom:12px">'+tabs.map(function(t){
+    var on=activa===t[0];
+    return '<button class="btn btn-sm" style="'+(on?'background:#1F4E79;color:#fff;border-color:#1F4E79;font-weight:700':'background:#fff')+'" onclick="cronoIr(\''+t[0]+'\')">'+t[1]+'</button>';
+  }).join('')+'<span style="font-size:12px;'+CRONO_SUB+';align-self:center;margin-left:4px">3. Ensayos llega en la próxima etapa</span></div>';
+}
+function cronoSelectorVista(){
+  var vs=[['prox4','Próximos 4'],['semana','Semana'],['mes','Mes']];
+  var v=cronoActividadesVista();
+  var h='<div style="display:flex;flex-wrap:wrap;align-items:center;gap:6px;margin-bottom:12px">'+vs.map(function(x){
+    var on=cronoUI.vista===x[0];
+    return '<button class="btn btn-sm" style="'+(on?'background:#1F4E79;color:#fff;border-color:#1F4E79':'')+'" onclick="cronoSetVista(\''+x[0]+'\')">'+x[1]+'</button>';
+  }).join('');
+  if(cronoUI.vista!=='prox4') h+=cronoBtn('◀','cronoMover(-1)')+cronoBtn('▶','cronoMover(1)');
+  return {html:h+'<span style="font-size:13px;'+CRONO_SUB+';font-weight:600;margin-left:6px">'+cronoEsc(v.titulo)+'</span></div>', lista:v.lista};
+}
+
+// ── 2. Orden de Celebraciones (lista) ──
+function cronoRenderOrdenLista(){
+  var el=document.getElementById('crono-content'); if(!el) return;
+  var sv=cronoSelectorVista();
+  cronoUI.acts={}; sv.lista.forEach(function(a){ cronoUI.acts[a.actId]=a; });
+  var h=cronoTabsHtml('orden')+'<div style="'+CRONO_TIT+';margin-bottom:8px">2. Orden de Celebraciones</div>'+sv.html;
+  if(!sv.lista.length){ el.innerHTML=h+'<div style="'+CRONO_CARD+';color:#6B7280;font-size:13px">No hay actividades en este período.</div>'; return; }
+  h+='<div style="display:grid;grid-template-columns:repeat(auto-fill,minmax(320px,1fr));gap:12px">'+sv.lista.map(function(act){
+    var moms=cronoMomentosAct(act.actId), id=cronoEsc(act.actId);
+    var c='<div style="'+CRONO_CARD+';margin-bottom:0;'+(act.cancelado?'background:#F3F4F6;':'')+'">'
+      +'<div style="font-weight:700;color:#1F4E79'+(act.cancelado?';text-decoration:line-through':'')+'">'+cronoEsc(celebFechaTxt(act.fecha))+(act.horario?' · '+cronoEsc(act.horario):'')+'</div>'
+      +'<div style="font-size:12.5px;color:#374151">'+(act.tipo==='celebracion'?'⛪ ':'📅 ')+cronoEsc(act.nombre)+(act.lugar?' · 📍 '+cronoEsc(act.lugar):'')+'</div>';
+    if(act.cancelado) return c+'<div style="font-size:12.5px;font-weight:700;color:#991B1B;margin-top:6px">❌ Cancelado: '+cronoEsc(act.cancelado.motivo||'')+'</div></div>';
+    if(!moms.length) c+='<div style="font-size:12.5px;color:#9CA3AF;margin:8px 0">Todavía sin orden.</div>';
+    else c+='<div style="margin:8px 0">'+moms.map(function(m){
+      var its=cronoItemsMomento(m.id);
+      return '<div style="font-size:12.5px;padding:2px 0"><b>'+(m.hora?cronoEsc(m.hora)+' · ':'')+cronoEsc(m.nombre)+'</b>'
+        +(its.length?' <span style="color:#6B7280">— '+cronoEsc(its.map(function(i){ var s=cronoCancion(i.cancionId); return s?s.titulo:'?'; }).join(', '))+'</span>':'')+'</div>';
+    }).join('')+'</div>';
+    c+='<div style="display:flex;gap:6px;justify-content:flex-end;flex-wrap:wrap">';
+    if(moms.length) c+=cronoBtn('👁 Vista músicos',"cronoVistaMusicos('"+id+"')");
+    c+='<button class="btn btn-sm btn-primary" onclick="cronoAbrirOrden(\''+id+'\')">'+(cronoPuedeEditarOrden()&&!cronoActCerrada(act.fecha)?'✏️ Armar orden':'Ver orden')+'</button></div>';
+    return c+'</div>';
+  }).join('')+'</div>';
+  el.innerHTML=h;
+}
+function cronoAbrirOrden(actId){ cronoUI.ordenAct=actId; cronoUI.pantalla='orden_act'; cronoRender(); }
+
+// ── Orden de UNA celebración ──
+function cronoRenderOrdenAct(){
+  var el=document.getElementById('crono-content'); if(!el) return;
+  var act=cronoActDe(cronoUI.ordenAct);
+  if(!act||!act.fecha){ cronoUI.pantalla='orden'; return cronoRender(); }
+  var puede=cronoPuedeEditarOrden()&&!act.cancelado&&(!cronoActCerrada(act.fecha)||cronoPuedeEditarCerrada());
+  var moms=cronoMomentosAct(act.actId), id=cronoEsc(act.actId);
+  var h=cronoTabsHtml('orden');
+  h+='<div style="display:flex;flex-wrap:wrap;align-items:center;gap:8px;margin-bottom:10px"><button class="btn btn-sm" onclick="cronoIr(\'orden\')">◀ Volver</button>'
+    +'<div style="'+CRONO_TIT+';margin-right:auto">'+cronoEsc(cronoActTitulo(act))+'</div>'
+    +(moms.length?cronoBtn('👁 Vista músicos',"cronoVistaMusicos('"+id+"')"):'')
+    +'<button class="btn btn-sm" title="Compartir por WhatsApp" style="background:#16A34A;color:#fff;border-color:#16A34A;font-weight:700" onclick="cronoCompartirWA(\''+id+'\')">WA</button>'
+    +(cronoPuedeAsignarAlgo()?cronoBtn('📜 Historial',"cronoAbrirHistorial('"+id+"')"):'')+'</div>';
+  if(act.cancelado){ el.innerHTML=h+'<div style="'+CRONO_CARD+';font-weight:700;color:#991B1B">❌ Cancelado: '+cronoEsc(act.cancelado.motivo||'')+'</div>'; return; }
+  if(cronoActCerrada(act.fecha)) h+='<div style="'+CRONO_CARD+';font-size:12.5px;color:#6B7280">🔒 Actividad cerrada'+(puede?' (podés cambiarla con motivo)':'')+'</div>';
+  if(!moms.length){
+    h+='<div style="'+CRONO_CARD+'"><div style="font-size:13px;color:#6B7280;margin-bottom:8px">Todavía no hay orden para esta celebración.</div>'
+      +(puede?'<button class="btn btn-primary btn-sm" onclick="cronoAccionOrdenHabitual(\''+id+'\')">📋 Usar orden habitual</button> '
+        +cronoBtn('＋ Momento',"cronoFormMomento('"+id+"',null)"):'')
+      +'<div style="font-size:11.5px;color:#9CA3AF;margin-top:6px">Orden habitual: '+cronoEsc(CRONO_ORDEN_HABITUAL.map(function(m){ return m.nombre; }).join(' → '))+'</div></div>';
+    el.innerHTML=h; return;
+  }
+  var tareas=cronoTareasOrdenadas().filter(function(p){ return p.activo!==false; });
+  moms.forEach(function(m,i){
+    var mid=cronoEsc(m.id), its=cronoItemsMomento(m.id), inds=cronoIndicMomento(m.id);
+    h+='<div style="'+CRONO_CARD+'">';
+    h+='<div style="display:flex;flex-wrap:wrap;align-items:center;gap:6px">'
+      +'<span style="font-size:13px;font-weight:700;color:#7C3AED;min-width:48px">'+(m.hora?cronoEsc(m.hora):'—:—')+'</span>'
+      +'<span style="font-size:15px;font-weight:700;color:#1F2937;margin-right:auto">'+(m.esMusica?'🎵 ':'')+cronoEsc(m.nombre)+'</span>';
+    if(puede) h+=(i>0?cronoBtn('▲',"cronoAccionMoverMomento('"+id+"','"+mid+"',-1)",'padding:1px 6px'):'')
+      +(i<moms.length-1?cronoBtn('▼',"cronoAccionMoverMomento('"+id+"','"+mid+"',1)",'padding:1px 6px'):'')
+      +cronoBtn('✏️',"cronoFormMomento('"+id+"','"+mid+"')")+cronoBtn('🗑',"cronoAccionQuitarMomento('"+id+"','"+mid+"')",'color:#B91C1C');
+    h+='</div>';
+    if(m.esMensaje||normName(m.nombre)==='mensaje'){ var mt=cronoMensajeTxt(act); h+='<div style="font-size:12.5px;color:#374151;margin-top:4px">💬 '+(mt?cronoEsc(mt):'<span style="color:#9CA3AF">Sin cargar en la Agenda</span>')+'</div>'; }
+    if(m.nota) h+='<div style="font-size:12px;color:#6B7280;margin-top:2px">'+cronoEsc(m.nota)+'</div>';
+    if(m.esMusica){
+      h+='<div style="margin-top:6px">';
+      if(!its.length) h+='<div style="font-size:12px;color:#9CA3AF">Sin canciones.</div>';
+      its.forEach(function(it,k){
+        var s=cronoCancion(it.cancionId)||{titulo:'(canción borrada)'}, iid=cronoEsc(it.id);
+        h+='<div style="display:flex;flex-wrap:wrap;align-items:center;gap:6px;padding:4px 0;border-top:1px solid #F1F5F9;font-size:13px">'
+          +'<span style="color:#6B7280">'+(k+1)+'.</span><b>'+cronoEsc(s.titulo)+'</b>'
+          +(it.tono?' <span style="background:#EDE9FE;color:#5B21B6;font-weight:700;font-size:11.5px;padding:1px 7px;border-radius:8px">'+cronoEsc(cronoTonoTxt(it.tono))+'</span>':' <span style="font-size:11px;color:#B45309">⚠️ sin tono</span>')
+          +(cronoVozTxt(it)?' <span style="font-size:12px;color:#374151">🎤 '+cronoEsc(cronoVozTxt(it))+'</span>':'')
+          +(s.youtube?' <a href="'+cronoEsc(s.youtube)+'" target="_blank" rel="noopener" style="font-size:12px">▶ enlace</a>':' <span style="font-size:11px;color:#B45309">⚠️ sin enlace</span>')
+          +(it.nota?' <span style="font-size:11.5px;color:#6B7280">· '+cronoEsc(it.nota)+'</span>':'');
+        if(puede) h+='<span style="margin-left:auto;white-space:nowrap">'+(k>0?cronoBtn('▲',"cronoAccionMoverItem('"+id+"','"+iid+"',-1)",'padding:1px 6px'):'')
+          +(k<its.length-1?cronoBtn('▼',"cronoAccionMoverItem('"+id+"','"+iid+"',1)",'padding:1px 6px'):'')
+          +cronoBtn('✏️',"cronoFormItem('"+id+"','"+mid+"','"+iid+"')")+cronoBtn('🗑',"cronoAccionQuitarItem('"+id+"','"+iid+"')",'color:#B91C1C')+'</span>';
+        h+='</div>';
+      });
+      if(puede) h+=cronoBtn('＋ Canción',"cronoFormItem('"+id+"','"+mid+"',null)",'margin-top:4px');
+      h+='</div>';
+    }
+    // Indicaciones por tarea
+    if(inds.length||puede){
+      h+='<div style="margin-top:6px">';
+      inds.forEach(function(ind){
+        var p=cronoTarea(ind.puestoId);
+        h+='<div style="font-size:12.5px;padding:2px 0">📌 <b>'+cronoEsc(p?p.nombre:'Todos')+':</b> '+cronoEsc(ind.texto)
+          +(puede?' '+cronoBtn('🗑',"cronoAccionQuitarIndic('"+id+"','"+cronoEsc(ind.id)+"')",'padding:0 5px;font-size:11px;color:#B91C1C'):'')+'</div>';
+      });
+      if(puede) h+=cronoBtn('＋ Indicación',"cronoFormIndic('"+id+"','"+mid+"')",'margin-top:2px');
+      h+='</div>';
+    }
+    h+='</div>';
+  });
+  if(puede) h+='<div style="display:flex;justify-content:flex-end">'+cronoBtn('＋ Momento',"cronoFormMomento('"+id+"',null)")+'</div>';
+  el.innerHTML=h;
+}
+// Acciones con control de cierre (pide motivo si corresponde)
+async function cronoAccionOrden(actId, fn, okMsg){
+  var act=cronoActDe(actId);
+  if(!cronoPuedeEditarOrden()){ alert('No tenés permiso para editar el orden.'); return; }
+  var cer=await cronoChequearCierre(act); if(!cer) return;
+  return cronoEjecutar(function(){ return fn(act, cer); }, okMsg);
+}
+function cronoAccionOrdenHabitual(actId){ return cronoAccionOrden(actId, function(act,cer){ return cronoOrdenDesdeHabitual(act,cer); }, '✅ Orden habitual cargado'); }
+function cronoAccionMoverMomento(actId, momId, dir){ return cronoAccionOrden(actId, function(act,cer){ return cronoMoverMomento(act,momId,dir,cer); }); }
+function cronoAccionMoverItem(actId, itId, dir){ return cronoAccionOrden(actId, function(act,cer){ return cronoMoverItem(act,itId,dir,cer); }); }
+function cronoAccionQuitarMomento(actId, momId){
+  var m=cronoMomento(momId); if(!m) return;
+  if(!confirm('¿Quitar el momento "'+m.nombre+'"'+(cronoItemsMomento(m.id).length?' con sus canciones':'')+'?')) return;
+  return cronoAccionOrden(actId, function(act,cer){ return cronoQuitarMomento(act,m,cer); }, '✅ Momento quitado');
+}
+function cronoAccionQuitarItem(actId, itId){
+  var it=cronoItem(itId); if(!it) return;
+  if(!confirm('¿Quitar esta canción del orden? (sigue en el Cancionero)')) return;
+  return cronoAccionOrden(actId, function(act,cer){ return cronoQuitarItem(act,it,cer); }, '✅ Canción quitada');
+}
+function cronoAccionQuitarIndic(actId, indId){
+  var ind=(S.crono.indic||[]).find(function(x){ return x&&x.id===indId; }); if(!ind) return;
+  if(!confirm('¿Quitar esta indicación?')) return;
+  return cronoAccionOrden(actId, function(act,cer){ return cronoQuitarIndic(act,ind,cer); });
+}
+var CRONO_INP='width:100%;box-sizing:border-box;padding:7px;border:1.5px solid #E5E7EB;border-radius:8px;margin:4px 0 8px';
+function cronoFormMomento(actId, momId){
+  var m=momId?cronoMomento(momId):{nombre:'', esMusica:false, hora:'', nota:''};
+  var b='<label style="font-size:13px;font-weight:600">Nombre</label><input id="crono-m-nombre" value="'+cronoEsc(m.nombre)+'" style="'+CRONO_INP+'" placeholder="Ej: Bienvenida, Canciones, Bautismos">'
+    +'<label style="font-size:13px;font-weight:600">Hora estimada</label><input type="time" id="crono-m-hora" value="'+cronoEsc(m.hora||'')+'" style="'+CRONO_INP+'">'
+    +'<label style="display:block;font-size:13px;margin:2px 0 8px"><input type="checkbox" id="crono-m-musica"'+(m.esMusica?' checked':'')+'> Lleva canciones</label>'
+    +'<label style="display:block;font-size:13px;margin:2px 0 8px"><input type="checkbox" id="crono-m-mensaje"'+(m.esMensaje?' checked':'')+'> Es el Mensaje (muestra quién lo da, según la Agenda)</label>'
+    +'<label style="font-size:13px;font-weight:600">Nota</label><input id="crono-m-nota" value="'+cronoEsc(m.nota||'')+'" style="'+CRONO_INP+'">'
+    +'<div style="display:flex;justify-content:flex-end;gap:8px">'+cronoBtn('Cancelar','cronoCerrarModal()')
+    +'<button class="btn btn-sm btn-primary" onclick="cronoGuardarMomentoUI(\''+cronoEsc(actId)+'\','+(momId?'\''+cronoEsc(momId)+'\'':'null')+')">💾 Guardar</button></div>';
+  cronoModal(momId?'Editar momento':'Nuevo momento', b);
+}
+function cronoGuardarMomentoUI(actId, momId){
+  var nombre=String(document.getElementById('crono-m-nombre').value||'').trim();
+  if(nombre.length<2){ alert('Escribí el nombre del momento.'); return; }
+  var d={id:momId, nombre:nombre, hora:document.getElementById('crono-m-hora').value, esMusica:document.getElementById('crono-m-musica').checked,
+    esMensaje:document.getElementById('crono-m-mensaje').checked, nota:document.getElementById('crono-m-nota').value};
+  return cronoAccionOrden(actId, function(act,cer){ return cronoGuardarMomento(act,d,cer); }, '✅ Momento guardado');
+}
+function cronoFormItem(actId, momId, itId){
+  var it=itId?cronoItem(itId):null, can=it?cronoCancion(it.cancionId):null;
+  var pers=cronoPersonasAct(actId);
+  var opts='<option value="">(elegí una canción)</option>'+cronoCancionesOrdenadas(true).concat(can&&can.activa===false?[can]:[]).map(function(c){
+    return '<option value="'+cronoEsc(c.id)+'"'+(can&&c.id===can.id?' selected':'')+'>'+cronoEsc(c.titulo)+(c.artista?' — '+cronoEsc(c.artista):'')+(c.tonoHabitual?' · '+cronoEsc(cronoTonoTxt(c.tonoHabitual)):'')+'</option>';
+  }).join('');
+  // Al abrir "Es una canción nueva" se oculta (y se vacía) la elección del Cancionero, para no confundir
+  var b='<div id="crono-i-cancion-wrap"><label style="font-size:13px;font-weight:600">Canción del Cancionero</label><select id="crono-i-cancion" style="'+CRONO_INP+'" onchange="cronoItemTonoPorDefecto()">'+opts+'</select></div>';
+  if(!it&&cronoPuedeCanciones()) b+='<details id="crono-i-nueva" style="margin-bottom:8px" ontoggle="cronoItemModoNueva(this.open)"><summary style="font-size:13px;cursor:pointer;color:#1F4E79;font-weight:600">＋ Es una canción nueva (se suma al Cancionero)</summary>'
+    +'<input id="crono-i-nt" placeholder="Título" style="'+CRONO_INP+'"><input id="crono-i-na" placeholder="Artista o banda original (opcional)" style="'+CRONO_INP+'"><input id="crono-i-ny" placeholder="Enlace de YouTube (opcional)" style="'+CRONO_INP+'"></details>';
+  b+='<label style="font-size:13px;font-weight:600">Tono para este domingo</label><div style="margin:4px 0 4px">'+cronoTonoSelectHtml('crono-i-tono', it?it.tono:(can?can.tonoHabitual:null))+'</div>'
+    +'<div style="font-size:11.5px;color:#6B7280;margin-bottom:8px">Si cambia el tono, también se actualiza el tono por defecto en el Cancionero.</div>'
+    +'<label style="font-size:13px;font-weight:600">🎤 Voz principal ese domingo</label><div style="font-size:11.5px;color:#6B7280">Quién del equipo la lleva ese día (de los asignados en Involucrados).</div><select id="crono-i-voz" style="'+CRONO_INP+'"><option value="">(sin definir)</option>'
+    +pers.map(function(p){ var v=p.personaId!=null&&p.personaId!==''?'p:'+p.personaId:'n:'+p.nombre; var sel=it&&((it.vozPersonaId!=null&&'p:'+it.vozPersonaId===v)||(it.vozPersonaId==null&&it.vozNombre&&'n:'+it.vozNombre===v)); return '<option value="'+cronoEsc(v)+'"'+(sel?' selected':'')+'>'+cronoEsc(p.nombre)+'</option>'; }).join('')+'</select>'
+    +(pers.length?'':'<div style="font-size:11.5px;color:#9CA3AF;margin:-4px 0 8px">Todavía no hay gente asignada en esta celebración.</div>')
+    +'<label style="font-size:13px;font-weight:600">Indicación</label><input id="crono-i-nota" value="'+cronoEsc(it&&it.nota||'')+'" placeholder="Ej: entra solo el teclado, repetir el coro" style="'+CRONO_INP+'">'
+    +'<div id="crono-i-err" style="display:none;font-size:12.5px;color:#DC2626;margin-bottom:6px"></div>'
+    +'<div style="display:flex;justify-content:flex-end;gap:8px">'+cronoBtn('Cancelar','cronoCerrarModal()')
+    +'<button class="btn btn-sm btn-primary" onclick="cronoGuardarItemUI(\''+cronoEsc(actId)+'\',\''+cronoEsc(momId)+'\','+(itId?'\''+cronoEsc(itId)+'\'':'null')+')">💾 Guardar</button></div>';
+  cronoModal(itId?'Editar canción':'＋ Canción', b);
+}
+function cronoItemModoNueva(abierto){
+  var w=document.getElementById('crono-i-cancion-wrap'), sel=document.getElementById('crono-i-cancion');
+  if(w) w.style.display=abierto?'none':'';
+  if(abierto&&sel) sel.value='';
+  var e=document.getElementById('crono-i-err'); if(e) e.style.display='none';
+}
+function cronoItemTonoPorDefecto(){
+  var c=cronoCancion((document.getElementById('crono-i-cancion')||{}).value); var s=document.getElementById('crono-i-tono');
+  if(c&&s) s.value=c.tonoHabitual&&c.tonoHabitual.nota?c.tonoHabitual.nota+'|'+(c.tonoHabitual.modo||'mayor'):'';
+}
+function cronoGuardarItemUI(actId, momId, itId){
+  var err=document.getElementById('crono-i-err');
+  var dn=document.getElementById('crono-i-nueva'), modoNueva=!!(dn&&dn.open);
+  var cid=modoNueva?'':document.getElementById('crono-i-cancion').value;
+  var nt=document.getElementById('crono-i-nt'), nueva=null;
+  if(!cid&&nt&&String(nt.value||'').trim()){
+    var ny=String(document.getElementById('crono-i-ny').value||'').trim();
+    if(!cronoLinkOk(ny)){ err.textContent='El enlace tiene que empezar con http:// o https://'; err.style.display='block'; return; }
+    nueva={titulo:nt.value, artista:document.getElementById('crono-i-na').value, youtube:ny};
+  }
+  if(!cid&&!nueva){ err.textContent=modoNueva?'Escribí el título de la canción nueva.':'Elegí una canción del Cancionero'+(nt?' o cargá una nueva':'')+'.'; err.style.display='block'; return; }
+  var vz=document.getElementById('crono-i-voz').value, d={id:itId, cancionId:cid||null, nueva:nueva, tono:cronoTonoLeer('crono-i-tono'), nota:document.getElementById('crono-i-nota').value};
+  if(vz.indexOf('p:')===0){ d.vozPersonaId=vz.slice(2); } else if(vz.indexOf('n:')===0){ d.vozNombre=vz.slice(2); }
+  var mom=cronoMomento(momId); if(!mom) return;
+  return cronoAccionOrden(actId, function(act,cer){ return cronoGuardarItem(act,mom,d,cer); }, '✅ Canción guardada');
+}
+function cronoFormIndic(actId, momId){
+  var ps=cronoTareasOrdenadas().filter(function(p){ return p.activo!==false; });
+  var b='<label style="font-size:13px;font-weight:600">¿Para qué tarea?</label><select id="crono-x-tarea" style="'+CRONO_INP+'"><option value="">Todos</option>'
+    +ps.map(function(p){ return '<option value="'+cronoEsc(p.id)+'">'+cronoEsc(p.nombre)+'</option>'; }).join('')+'</select>'
+    +'<label style="font-size:13px;font-weight:600">Indicación</label><textarea id="crono-x-texto" style="width:100%;box-sizing:border-box;padding:8px;border:1.5px solid #E5E7EB;border-radius:8px;min-height:60px" placeholder="Ej: bajar las luces durante la oración"></textarea>'
+    +'<div style="display:flex;justify-content:flex-end;gap:8px;margin-top:8px">'+cronoBtn('Cancelar','cronoCerrarModal()')
+    +'<button class="btn btn-sm btn-primary" onclick="cronoGuardarIndicUI(\''+cronoEsc(actId)+'\',\''+cronoEsc(momId)+'\')">💾 Guardar</button></div>';
+  cronoModal('＋ Indicación', b);
+}
+function cronoGuardarIndicUI(actId, momId){
+  var t=String(document.getElementById('crono-x-texto').value||'').trim(), p=document.getElementById('crono-x-tarea').value||null;
+  if(!t){ alert('Escribí la indicación.'); return; }
+  var mom=cronoMomento(momId); if(!mom) return;
+  return cronoAccionOrden(actId, function(act,cer){ return cronoGuardarIndic(act,mom,p,t,cer); }, '✅ Indicación guardada');
+}
+
+// ── 👁 Vista músicos (para mirar en el celular): momentos, canciones, tono, quién canta, enlace e indicaciones ──
+function cronoVistaMusicosHtml(act){
+  var moms=cronoMomentosAct(act.actId);
+  if(!moms.length) return '<div style="font-size:13px;color:#9CA3AF">Todavía no hay orden para esta celebración.</div>';
+  return moms.map(function(m){
+    var its=cronoItemsMomento(m.id), inds=cronoIndicMomento(m.id), mt=(m.esMensaje||normName(m.nombre)==='mensaje')?cronoMensajeTxt(act):'';
+    return '<div style="border-top:1px solid #E5E7EB;padding:8px 0">'
+      +'<div style="font-size:15px;font-weight:800;color:#1F2937">'+(m.hora?'<span style="color:#7C3AED">'+cronoEsc(m.hora)+'</span> · ':'')+cronoEsc(m.nombre)+'</div>'
+      +(mt?'<div style="font-size:13px">💬 '+cronoEsc(mt)+'</div>':'')
+      +(m.nota?'<div style="font-size:12.5px;color:#6B7280">'+cronoEsc(m.nota)+'</div>':'')
+      +its.map(function(it,k){ var s=cronoCancion(it.cancionId)||{titulo:'?'};
+        return '<div style="font-size:14px;margin-top:4px">'+(k+1)+'. <b>'+cronoEsc(s.titulo)+'</b>'+(it.tono?' — <b style="color:#5B21B6">'+cronoEsc(cronoTonoTxt(it.tono))+'</b>':'')
+          +(cronoVozTxt(it)?' — 🎤 '+cronoEsc(cronoVozTxt(it)):'')+(s.youtube?' <a href="'+cronoEsc(s.youtube)+'" target="_blank" rel="noopener">▶</a>':'')
+          +(it.nota?'<div style="font-size:12px;color:#6B7280;margin-left:16px">'+cronoEsc(it.nota)+'</div>':'')+'</div>'; }).join('')
+      +inds.map(function(ind){ var p=cronoTarea(ind.puestoId); return '<div style="font-size:12.5px;color:#374151;margin-top:2px">📌 <b>'+cronoEsc(p?p.nombre:'Todos')+':</b> '+cronoEsc(ind.texto)+'</div>'; }).join('')
+      +'</div>';
+  }).join('');
+}
+function cronoVistaMusicos(actId){
+  var act=cronoActDe(actId);
+  cronoModal('🎵 '+cronoEsc(cronoActTitulo(act)), cronoVistaMusicosHtml(act));
+}
+// Texto del orden para WhatsApp
+function cronoTextoOrdenWA(act){
+  var moms=cronoMomentosAct(act.actId); if(!moms.length) return '';
+  var l=['', '*Orden*'];
+  moms.forEach(function(m){
+    var mt=(m.esMensaje||normName(m.nombre)==='mensaje')?cronoMensajeTxt(act):'';
+    l.push((m.hora?m.hora+' ':'')+m.nombre+(mt?' — '+mt:''));
+    cronoItemsMomento(m.id).forEach(function(it,k){ var s=cronoCancion(it.cancionId)||{titulo:'?'};
+      l.push('   '+(k+1)+'. '+s.titulo+(it.tono?' ('+cronoTonoTxt(it.tono)+')':'')+(cronoVozTxt(it)?' – '+cronoVozTxt(it):'')+(s.youtube?' '+s.youtube:'')); });
+    cronoIndicMomento(m.id).forEach(function(ind){ var p=cronoTarea(ind.puestoId); l.push('   📌 '+(p?p.nombre:'Todos')+': '+ind.texto); });
+  });
+  return l.join('\n');
+}
+
+// ── 🎵 Canciones (Cancionero) ──
+function cronoRenderCanciones(){
+  var el=document.getElementById('crono-content'); if(!el) return;
+  var puede=cronoPuedeCanciones(), q=normName(cronoUI.buscarCancion||'');
+  var lista=cronoCancionesOrdenadas(false).filter(function(c){ return !q||normName(c.titulo+' '+(c.artista||'')).indexOf(q)>=0; });
+  var h=cronoTabsHtml('canciones')+'<div style="display:flex;flex-wrap:wrap;align-items:center;gap:8px;margin-bottom:10px">'
+    +'<div style="'+CRONO_TIT+';margin-right:auto">🎵 Canciones</div>'
+    +(puede?'<button class="btn btn-primary btn-sm" onclick="cronoFormCancion(null)">＋ Nueva canción</button>':'')+'</div>';
+  h+='<div style="'+CRONO_CARD+'"><input id="crono-buscar-cancion" placeholder="🔍 Buscar por título o artista" value="'+cronoEsc(cronoUI.buscarCancion||'')+'" oninput="cronoUI.buscarCancion=this.value;cronoRenderCanciones();var e=document.getElementById(\'crono-buscar-cancion\');if(e){e.focus();e.setSelectionRange(e.value.length,e.value.length);}" style="width:100%;box-sizing:border-box;padding:8px;border:1.5px solid #E5E7EB;border-radius:8px;margin-bottom:8px">';
+  if(!lista.length) h+='<div style="font-size:13px;color:#6B7280">'+(q?'Sin resultados.':'Todavía no hay canciones. Se cargan acá o al armar el orden de una celebración.')+'</div>';
+  else h+='<div style="overflow-x:auto"><table style="width:100%;border-collapse:collapse;font-size:13px"><thead><tr style="text-align:left;color:#6B7280">'
+    +'<th style="padding:4px 6px">Canción</th><th style="padding:4px 6px">Artista</th><th style="padding:4px 6px">Tono por defecto</th><th style="padding:4px 6px">Enlace</th><th style="padding:4px 6px">Última vez</th><th></th></tr></thead><tbody>'
+    +lista.map(function(c){
+      var id=cronoEsc(c.id), u=cronoCancionUltimaVez(c.id);
+      return '<tr style="border-top:1px solid #E5E7EB'+(c.activa===false?';color:#9CA3AF':'')+'"><td style="padding:5px 6px"><b>'+cronoEsc(c.titulo)+'</b>'+(c.activa===false?' (inactiva)':'')+'</td>'
+        +'<td style="padding:5px 6px">'+cronoEsc(c.artista||'')+'</td><td style="padding:5px 6px">'+(c.tonoHabitual?cronoEsc(cronoTonoTxt(c.tonoHabitual)):'<span style="color:#B45309">—</span>')+'</td>'
+        +'<td style="padding:5px 6px">'+(c.youtube?'<a href="'+cronoEsc(c.youtube)+'" target="_blank" rel="noopener">▶ abrir</a>':'<span style="color:#B45309">—</span>')+'</td>'
+        +'<td style="padding:5px 6px">'+(u?cronoEsc(fmtAA(u)):'—')+'</td>'
+        +'<td style="padding:5px 6px;white-space:nowrap">'+(puede?cronoBtn('✏️',"cronoFormCancion('"+id+"')")
+          +(c.activa===false?cronoBtn('▶ Activar',"cronoAccionCancion('activar','"+id+"')"):cronoBtn('🗑',"cronoAccionCancion('quitar','"+id+"')")):'')+'</td></tr>';
+    }).join('')+'</tbody></table></div>';
+  el.innerHTML=h+'</div>';
+}
+function cronoFormCancion(cid){
+  if(!cronoPuedeCanciones()) return;
+  var c=cid?cronoCancion(cid):{titulo:'',artista:'',youtube:'',tonoHabitual:null};
+  var b='<label style="font-size:13px;font-weight:600">Título</label><input id="crono-c-titulo" value="'+cronoEsc(c.titulo)+'" style="'+CRONO_INP+'">'
+    +'<label style="font-size:13px;font-weight:600">Artista</label><input id="crono-c-artista" value="'+cronoEsc(c.artista||'')+'" style="'+CRONO_INP+'">'
+    +'<label style="font-size:13px;font-weight:600">Enlace de YouTube</label><input id="crono-c-yt" value="'+cronoEsc(c.youtube||'')+'" placeholder="https://…" style="'+CRONO_INP+'">'
+    +'<label style="font-size:13px;font-weight:600">Tono por defecto</label><div style="margin:4px 0 8px">'+cronoTonoSelectHtml('crono-c-tono', c.tonoHabitual)+'</div>'
+    +'<div style="display:flex;justify-content:flex-end;gap:8px">'+cronoBtn('Cancelar','cronoCerrarModal()')
+    +'<button class="btn btn-sm btn-primary" onclick="cronoGuardarCancionUI('+(cid?'\''+cronoEsc(cid)+'\'':'null')+')">💾 Guardar</button></div>';
+  cronoModal(cid?'Editar canción':'Nueva canción', b);
+}
+function cronoGuardarCancionUI(cid){
+  var d={id:cid, titulo:document.getElementById('crono-c-titulo').value, artista:document.getElementById('crono-c-artista').value,
+    youtube:document.getElementById('crono-c-yt').value, tonoHabitual:cronoTonoLeer('crono-c-tono')};
+  return cronoEjecutar(function(){ return cronoGuardarCancion(d); }, '✅ Canción guardada');
+}
+function cronoAccionCancion(que, cid){
+  var c=cronoCancion(cid); if(!c) return;
+  if(que==='quitar'&&!confirm(cronoCancionUsada(cid)?'"'+c.titulo+'" ya se usó en celebraciones: no se elimina, queda inactiva (deja de proponerse). ¿Seguir?':'¿Eliminar "'+c.titulo+'" del Cancionero? Nunca se usó.')) return;
+  return cronoEjecutar(function(){ return que==='activar'?cronoActivarCancion(cid):cronoQuitarCancion(cid); }, '✅ Listo');
+}
+
 
 function canCelebCargar(){    return isSuperAdmin()||canEjecutar('celeb_cargar'); }
 function canCelebEditar(){    return isSuperAdmin()||canEjecutar('celeb_editar'); }

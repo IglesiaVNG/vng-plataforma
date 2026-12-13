@@ -26533,19 +26533,26 @@ function cronoFormItem(actId, momId, itId){
   var opts='<option value="">(elegí una canción)</option>'+cronoCancionesOrdenadas(true).concat(can&&can.activa===false?[can]:[]).map(function(c){
     return '<option value="'+cronoEsc(c.id)+'"'+(can&&c.id===can.id?' selected':'')+'>'+cronoEsc(c.titulo)+(c.artista?' — '+cronoEsc(c.artista):'')+(c.tonoHabitual?' · '+cronoEsc(cronoTonoTxt(c.tonoHabitual)):'')+'</option>';
   }).join('');
-  var b='<label style="font-size:13px;font-weight:600">Canción del Cancionero</label><select id="crono-i-cancion" style="'+CRONO_INP+'" onchange="cronoItemTonoPorDefecto()">'+opts+'</select>';
-  if(!it&&cronoPuedeCanciones()) b+='<details style="margin-bottom:8px"><summary style="font-size:13px;cursor:pointer;color:#1F4E79;font-weight:600">＋ Es una canción nueva (se suma al Cancionero)</summary>'
-    +'<input id="crono-i-nt" placeholder="Título" style="'+CRONO_INP+'"><input id="crono-i-na" placeholder="Artista (opcional)" style="'+CRONO_INP+'"><input id="crono-i-ny" placeholder="Enlace de YouTube (opcional)" style="'+CRONO_INP+'"></details>';
+  // Al abrir "Es una canción nueva" se oculta (y se vacía) la elección del Cancionero, para no confundir
+  var b='<div id="crono-i-cancion-wrap"><label style="font-size:13px;font-weight:600">Canción del Cancionero</label><select id="crono-i-cancion" style="'+CRONO_INP+'" onchange="cronoItemTonoPorDefecto()">'+opts+'</select></div>';
+  if(!it&&cronoPuedeCanciones()) b+='<details id="crono-i-nueva" style="margin-bottom:8px" ontoggle="cronoItemModoNueva(this.open)"><summary style="font-size:13px;cursor:pointer;color:#1F4E79;font-weight:600">＋ Es una canción nueva (se suma al Cancionero)</summary>'
+    +'<input id="crono-i-nt" placeholder="Título" style="'+CRONO_INP+'"><input id="crono-i-na" placeholder="Artista o banda original (opcional)" style="'+CRONO_INP+'"><input id="crono-i-ny" placeholder="Enlace de YouTube (opcional)" style="'+CRONO_INP+'"></details>';
   b+='<label style="font-size:13px;font-weight:600">Tono para este domingo</label><div style="margin:4px 0 4px">'+cronoTonoSelectHtml('crono-i-tono', it?it.tono:(can?can.tonoHabitual:null))+'</div>'
     +'<div style="font-size:11.5px;color:#6B7280;margin-bottom:8px">Si cambia el tono, también se actualiza el tono por defecto en el Cancionero.</div>'
-    +'<label style="font-size:13px;font-weight:600">¿Quién la canta?</label><select id="crono-i-voz" style="'+CRONO_INP+'"><option value="">(sin definir)</option>'
+    +'<label style="font-size:13px;font-weight:600">🎤 Voz principal ese domingo</label><div style="font-size:11.5px;color:#6B7280">Quién del equipo la lleva ese día (de los asignados en Involucrados).</div><select id="crono-i-voz" style="'+CRONO_INP+'"><option value="">(sin definir)</option>'
     +pers.map(function(p){ var v=p.personaId!=null&&p.personaId!==''?'p:'+p.personaId:'n:'+p.nombre; var sel=it&&((it.vozPersonaId!=null&&'p:'+it.vozPersonaId===v)||(it.vozPersonaId==null&&it.vozNombre&&'n:'+it.vozNombre===v)); return '<option value="'+cronoEsc(v)+'"'+(sel?' selected':'')+'>'+cronoEsc(p.nombre)+'</option>'; }).join('')+'</select>'
     +(pers.length?'':'<div style="font-size:11.5px;color:#9CA3AF;margin:-4px 0 8px">Todavía no hay gente asignada en esta celebración.</div>')
-    +'<label style="font-size:13px;font-weight:600">Nota</label><input id="crono-i-nota" value="'+cronoEsc(it&&it.nota||'')+'" placeholder="Ej: entra solo el teclado" style="'+CRONO_INP+'">'
+    +'<label style="font-size:13px;font-weight:600">Indicación</label><input id="crono-i-nota" value="'+cronoEsc(it&&it.nota||'')+'" placeholder="Ej: entra solo el teclado, repetir el coro" style="'+CRONO_INP+'">'
     +'<div id="crono-i-err" style="display:none;font-size:12.5px;color:#DC2626;margin-bottom:6px"></div>'
     +'<div style="display:flex;justify-content:flex-end;gap:8px">'+cronoBtn('Cancelar','cronoCerrarModal()')
     +'<button class="btn btn-sm btn-primary" onclick="cronoGuardarItemUI(\''+cronoEsc(actId)+'\',\''+cronoEsc(momId)+'\','+(itId?'\''+cronoEsc(itId)+'\'':'null')+')">💾 Guardar</button></div>';
   cronoModal(itId?'Editar canción':'＋ Canción', b);
+}
+function cronoItemModoNueva(abierto){
+  var w=document.getElementById('crono-i-cancion-wrap'), sel=document.getElementById('crono-i-cancion');
+  if(w) w.style.display=abierto?'none':'';
+  if(abierto&&sel) sel.value='';
+  var e=document.getElementById('crono-i-err'); if(e) e.style.display='none';
 }
 function cronoItemTonoPorDefecto(){
   var c=cronoCancion((document.getElementById('crono-i-cancion')||{}).value); var s=document.getElementById('crono-i-tono');
@@ -26553,14 +26560,15 @@ function cronoItemTonoPorDefecto(){
 }
 function cronoGuardarItemUI(actId, momId, itId){
   var err=document.getElementById('crono-i-err');
-  var cid=document.getElementById('crono-i-cancion').value;
+  var dn=document.getElementById('crono-i-nueva'), modoNueva=!!(dn&&dn.open);
+  var cid=modoNueva?'':document.getElementById('crono-i-cancion').value;
   var nt=document.getElementById('crono-i-nt'), nueva=null;
   if(!cid&&nt&&String(nt.value||'').trim()){
     var ny=String(document.getElementById('crono-i-ny').value||'').trim();
     if(!cronoLinkOk(ny)){ err.textContent='El enlace tiene que empezar con http:// o https://'; err.style.display='block'; return; }
     nueva={titulo:nt.value, artista:document.getElementById('crono-i-na').value, youtube:ny};
   }
-  if(!cid&&!nueva){ err.textContent='Elegí una canción del Cancionero'+(nt?' o cargá una nueva':'')+'.'; err.style.display='block'; return; }
+  if(!cid&&!nueva){ err.textContent=modoNueva?'Escribí el título de la canción nueva.':'Elegí una canción del Cancionero'+(nt?' o cargá una nueva':'')+'.'; err.style.display='block'; return; }
   var vz=document.getElementById('crono-i-voz').value, d={id:itId, cancionId:cid||null, nueva:nueva, tono:cronoTonoLeer('crono-i-tono'), nota:document.getElementById('crono-i-nota').value};
   if(vz.indexOf('p:')===0){ d.vozPersonaId=vz.slice(2); } else if(vz.indexOf('n:')===0){ d.vozNombre=vz.slice(2); }
   var mom=cronoMomento(momId); if(!mom) return;

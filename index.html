@@ -1050,7 +1050,7 @@ console.log('Firebase: initialized OK');
 // IMPORTANTE: cambiar este valor cada vez que se publique una versión nueva del archivo
 // (alcanza con la fecha; si se publica más de una vez el mismo día, agregar una letra/número).
 // Sin este cambio, la app no se da cuenta de que hay una versión más nueva dando vueltas.
-const APP_VERSION = '2026-08-24-zzzzz8';
+const APP_VERSION = '2026-08-24-zzzzz9';
 window._vngUpdating = false;
 async function fbCheckVersion(){
   try{
@@ -11108,6 +11108,11 @@ function agendaCambiarSemana(delta){
   agendaCalSemanaAncla=dateToStr(d);
   agendaRenderCalendario();
 }
+// zzzzz9: ensayos de Adoración con "Mostrar en la Agenda" (SOLO para ver; no están en gdv_eventos, se editan en Adoración → 3. Ensayos)
+function agendaSumarEnsayos(ocsPorDia, desde, hasta){
+  if(typeof cronoEnsayosAgenda!=='function') return;
+  try{ cronoEnsayosAgenda(desde, hasta).forEach(function(o){ (ocsPorDia[o.fechaOcurrencia]=ocsPorDia[o.fechaOcurrencia]||[]).push(o); }); }catch(e){ console.warn('agendaSumarEnsayos', e); }
+}
 function agendaRenderCalendario(){
   const wrap=document.getElementById('agenda-cal-wrap');
   if(!wrap) return;
@@ -11127,6 +11132,7 @@ function agendaRenderCalendarioMes(wrap){
   const ocs=agendaGetOcurrencias(rangeStart,rangeEnd);
   const ocsPorDia={};
   ocs.forEach(function(o){ if(!ocsPorDia[o.fechaOcurrencia]) ocsPorDia[o.fechaOcurrencia]=[]; ocsPorDia[o.fechaOcurrencia].push(o); });
+  agendaSumarEnsayos(ocsPorDia, dateToStr(rangeStart), dateToStr(rangeEnd));
   const hoyStr=today();
 
   let html=agendaCalToggleHtml();
@@ -11151,6 +11157,7 @@ function agendaRenderCalendarioMes(wrap){
     var maxMostrar=3;
     var itemsHtml=evsUnicos.slice(0,maxMostrar).map(function(o){
       var txt=o.titulo.length>20?o.titulo.slice(0,20)+'…':o.titulo;
+      if(o.esEnsayoCrono&&!o.cancelado) return '<div style="font-size:8.5px;line-height:1.3;color:#7C3AED;font-weight:600;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;margin-top:1px" title="'+svcEsc(o.titulo)+'">🎸 '+svcEsc(txt)+'</div>';
       var ct=agendaColorTipo(o);
       // Encuentro cancelado: ❌, gris y tachado (el motivo se ve al pasar el mouse y en el detalle del día)
       if(o.cancelado) return '<div style="font-size:8.5px;line-height:1.3;color:#9CA3AF;font-weight:600;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;margin-top:1px;text-decoration:line-through" title="'+('Cancelado: '+o.titulo+' — '+(o.cancelado.motivo||'')).replace(/"/g,'&quot;')+'">❌ '+txt+'</div>';
@@ -11179,6 +11186,7 @@ function agendaRenderCalendarioSemana(wrap){
   var ocs=agendaGetOcurrencias(domingo,sabado);
   var ocsPorDia={};
   ocs.forEach(function(o){ if(!ocsPorDia[o.fechaOcurrencia]) ocsPorDia[o.fechaOcurrencia]=[]; ocsPorDia[o.fechaOcurrencia].push(o); });
+  agendaSumarEnsayos(ocsPorDia, dateToStr(domingo), dateToStr(sabado));
   var hoyStr=today();
 
   var html=agendaCalToggleHtml();
@@ -11199,8 +11207,9 @@ function agendaRenderCalendarioSemana(wrap){
       html+='<div style="font-size:11.5px;color:#9CA3AF">Sin actividades</div>';
     } else {
       html+=evs.map(function(o){
-        var ct=agendaColorTipo(o);
         var txt=o.titulo.length>34?o.titulo.slice(0,34)+'…':o.titulo;
+        if(o.esEnsayoCrono&&!o.cancelado) return '<div style="font-size:12px;color:#7C3AED;font-weight:600;margin-top:2px">🎸 '+(o.hora?o.hora+' — ':'')+svcEsc(txt)+'</div>';
+        var ct=agendaColorTipo(o);
         if(o.cancelado) return '<div style="font-size:12px;color:#9CA3AF;font-weight:600;margin-top:2px" title="'+svcEsc('Cancelado: '+(o.cancelado.motivo||''))+'">❌ <span style="text-decoration:line-through">'+(o.hora?o.hora+' — ':'')+txt+'</span> <span style="font-size:10.5px;color:#991B1B;font-weight:700">Cancelado</span></div>';
         return '<div style="font-size:12px;color:'+ct.color+';font-weight:600;margin-top:2px">'+ct.icono+' '+(o.hora?o.hora+' — ':'')+txt+'</div>';
       }).join('');
@@ -11227,7 +11236,19 @@ function agendaOpenDia(fechaStr){
   var ocs=agendaOrdenarOcurrencias(agendaGetOcurrencias(d,d));
   document.getElementById('agenda-dia-titulo').textContent=fmt(fechaStr);
   var lista=document.getElementById('agenda-dia-lista');
-  if(!ocs.length){
+  var ensDia={}; agendaSumarEnsayos(ensDia, fechaStr, fechaStr);
+  var ensHtml=(ensDia[fechaStr]||[]).map(function(o){
+    return '<div class="card" style="margin-bottom:8px;padding:10px 12px;border-left:4px solid #7C3AED;'+(o.cancelado?'background:#F3F4F6;':'')+'">'
+      +'<div style="display:flex;align-items:center;gap:6px;flex-wrap:wrap"><span style="font-size:10px;font-weight:700;padding:1px 7px;border-radius:999px;background:#F5F3FF;color:#6D28D9">🎸 Ensayo de Adoración</span>'
+      +'<div style="font-weight:700;font-size:14px;color:'+(o.cancelado?'#9CA3AF;text-decoration:line-through':'#111827')+'">'+svcEsc(o.titulo)+'</div></div>'
+      +'<div style="font-size:12px;color:#6B7280;margin-top:2px">'+(o.hora?'🕐 '+svcEsc(o.hora)+' · ':'')+(o.lugar?'📍 '+svcEsc(o.lugar):'')+'</div>'
+      +'<div style="font-size:11px;color:#7C3AED;margin-top:2px">Prepara: '+svcEsc(o.prepara||'')+'</div>'
+      +(o.cancelado?'<div style="font-size:11.5px;font-weight:700;color:#991B1B;margin-top:2px">❌ Cancelado: '+svcEsc(o.cancelado.motivo||'')+'</div>':'')
+      +'<div style="font-size:10.5px;color:#9CA3AF;margin-top:2px">Se edita en Adoración → 3. Ensayos</div></div>';
+  }).join('');
+  if(!ocs.length&&ensHtml){
+    lista.innerHTML=ensHtml;
+  } else if(!ocs.length){
     lista.innerHTML='<div class="empty" style="padding:1.5rem 0">Sin eventos este día</div>';
   } else {
     lista.innerHTML=ocs.map(function(o){
@@ -11261,7 +11282,7 @@ function agendaOpenDia(fechaStr){
         '</div>'+
         (o.descripcion?'<div style="font-size:12px;color:#374151;margin-top:6px">'+o.descripcion+'</div>':'')+
       '</div>';
-    }).join('');
+    }).join('')+ensHtml;
   }
   document.getElementById('agenda-dia-overlay').style.display='flex';
 }
@@ -24914,7 +24935,7 @@ var CRONO_K={
 // Claves con lista de registros (merge por id+_ts + tombstone). El log y la config van aparte.
 var CRONO_LISTAS=['gdv_crono_puestos','gdv_crono_acts','gdv_crono_mensaje','gdv_crono_especiales','gdv_crono_asig',
   'gdv_crono_acept','gdv_crono_pedidos','gdv_crono_momentos','gdv_crono_items','gdv_crono_indic','gdv_repertorio'];
-var CRONO_CONFIG_DEF={eventosCelebracion:[], eventosActividad:[], ordenHabitual:[], notacion:'ambas', propositoAdoracionId:null};
+var CRONO_CONFIG_DEF={eventosCelebracion:[], eventosActividad:[], ordenHabitual:[], notacion:'ambas', propositoAdoracionId:null, ensayosHabituales:{}};
 var CRONO_TZ='America/Argentina/Buenos_Aires';
 
 function cronoLeerClave(k, def){ try{ var v=localStorage.getItem(k); return v?JSON.parse(v):def; }catch(e){ return def; } }
@@ -25344,6 +25365,9 @@ function cronoAvisarError(e){
   else if(cod==='CRONO_CERRADA_MOTIVO') alert('La actividad se cerró mientras tenías la pantalla abierta. Volvé a intentarlo para escribir el motivo. No se guardó nada.');
   else if(cod==='CRONO_YA_RESUELTO') alert('Este pedido ya fue resuelto'+(e.por?' por '+e.por:'')+'. No se guardó tu cambio.');
   else if(cod==='CRONO_PEDIDO_ABIERTO') alert('Ya hay un pedido de cambio abierto para esta asignación. No se guardó.');
+  else if(cod==='CRONO_NOVA_YA') alert('Ya estaba marcado que no va a este ensayo (lo hizo otra persona recién).');
+  else if(cod==='CRONO_ENS_ACT') alert('Elegí la actividad que prepara el ensayo (una de 1. Involucrados).');
+  else if(cod==='CRONO_ENS_FECHA'||cod==='CRONO_ENS_HORA') alert('Completá la fecha y la hora del ensayo.');
   else alert('No se pudo guardar en la nube. No se cambió nada. Verificá tu conexión e intentá de nuevo.');
 }
 // Validación contra la nube: el pedido tiene que seguir pendiente (si otro lo resolvió primero, gana el primero)
@@ -25366,8 +25390,10 @@ function cronoValidarSinPedidoAbierto(asigId){
 function cronoAsigsAct(actId){ return (S.crono.asig||[]).filter(function(a){ return a&&a.actId===actId&&a.vigente!==false; }); }
 function cronoAsigsTarea(actId, puestoId){ return cronoAsigsAct(actId).filter(function(a){ return cronoMismoId(a.puestoId,puestoId); }); }
 function cronoAsig(id){ return (S.crono.asig||[]).find(function(a){ return a&&a.id===id; })||null; }
-function cronoAceptDe(asigId){
-  var l=(S.crono.acept||[]).filter(function(x){ return x&&x.asigId===asigId; });
+// zzzzz9: la aceptación es POR ACTIVIDAD (aceptar el domingo no acepta el ensayo). Sin actId: la de la actividad de la asignación.
+function cronoAceptDe(asigId, actId){
+  if(actId===undefined){ var aa=cronoAsig(asigId); actId=aa?aa.actId:undefined; }
+  var l=(S.crono.acept||[]).filter(function(x){ return x&&x.asigId===asigId&&(actId===undefined||!x.actId||x.actId===actId); });
   return l.sort(function(a,b){ return (b._ts||0)-(a._ts||0); })[0]||null;
 }
 function cronoPedidosDe(asigId){ return (S.crono.pedidos||[]).filter(function(x){ return x&&x.asigId===asigId; }).sort(function(a,b){ return (a.creadoEn||0)-(b.creadoEn||0); }); }
@@ -25380,7 +25406,8 @@ var CRONO_ESTADOS={
   pendiente:{txt:'Pendiente', bg:'#FEF3C7', fg:'#92400E'},
   acepto:{txt:'Aceptó', bg:'#DCFCE7', fg:'#166534'},
   lider:{txt:'Aceptado por líder', bg:'#CCFBF1', fg:'#115E59'},
-  pidio:{txt:'Pidió cambio', bg:'#FEE2E2', fg:'#991B1B'}
+  pidio:{txt:'Pidió cambio', bg:'#FEE2E2', fg:'#991B1B'},
+  nova:{txt:'No va', bg:'#F1F5F9', fg:'#475569'}
 };
 function cronoEstadoAsig(a){
   if(cronoPedidoAbierto(a.id)) return 'pidio';
@@ -25424,6 +25451,7 @@ function cronoOtrasTareasDia(a, actId){
 // Registro de la actividad (para Mis tareas y para detectar actividades huérfanas). Solo si falta o cambió.
 function cronoOpAct(act){
   var r=(S.crono.acts||[]).find(function(a){ return a&&a.id===act.actId; });
+  if(act.tipo==='ensayo') return r?[]:[{clave:CRONO_K.acts, registro:{id:act.actId, tipo:'ensayo', habitual:!!act.habitual, preparaActId:act.preparaActId}}];
   if(r&&r.fecha===act.fecha&&r.horario===act.horario&&r.nombre===act.nombre) return [];
   return [{clave:CRONO_K.acts, registro:{id:act.actId, tipo:act.tipo, fecha:act.fecha, horario:act.horario, nombre:act.nombre,
     eventoId:act.eventoId, fechaOcurrencia:act.fechaOcurrencia||act.fecha, plantilla:'celebracion'}}];
@@ -25510,7 +25538,7 @@ async function cronoResolverSinCambio(act, ped, respuesta, cer){
 
 // ════ Pantallas ════
 function cronoEsc(s){ return String(s===undefined||s===null?'':s).replace(/[&<>"']/g,function(c){ return {'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]; }); }
-var cronoUI={pantalla:'involucrados', vista:'prox4', offset:0, acts:{}, unsub:null, ordenAct:null, buscarCancion:''};
+var cronoUI={pantalla:'involucrados', vista:'prox4', offset:0, acts:{}, unsub:null, ordenAct:null, buscarCancion:'', ensAct:null};
 var CRONO_CARD='background:#fff;border-radius:12px;padding:14px 16px;margin-bottom:12px;box-shadow:0 2px 10px rgba(0,0,0,0.08)';
 // Títulos sobre la foto de fondo: blancos con sombra para que se lean
 var CRONO_TIT='font-size:18px;font-weight:700;color:#fff;text-shadow:0 1px 3px rgba(0,0,0,.7)';
@@ -25532,7 +25560,7 @@ function cronoEscucharEnVivo(){
   try{
     cronoUI.unsub=window.fbCronoEscuchar(function(){
       if(!document.getElementById('crono-content')){ try{ cronoUI.unsub&&cronoUI.unsub(); }catch(e){} cronoUI.unsub=null; return; }
-      if(['involucrados','orden','orden_act','canciones'].indexOf(cronoUI.pantalla)>=0&&!document.getElementById('crono-ov')) cronoRender();
+      if(['involucrados','orden','orden_act','canciones','ensayos','ensayo_act'].indexOf(cronoUI.pantalla)>=0&&!document.getElementById('crono-ov')) cronoRender();
     });
   }catch(e){ console.warn('cronoEscucharEnVivo', e); }
 }
@@ -25548,6 +25576,8 @@ function cronoRender(){
   if(cronoUI.pantalla==='orden') return cronoRenderOrdenLista();
   if(cronoUI.pantalla==='orden_act') return cronoRenderOrdenAct();
   if(cronoUI.pantalla==='canciones') return cronoRenderCanciones();
+  if(cronoUI.pantalla==='ensayos') return cronoRenderEnsayos();
+  if(cronoUI.pantalla==='ensayo_act') return cronoRenderEnsayoAct();
   return cronoRenderInvolucrados();
 }
 function cronoIr(pantalla){ cronoUI.pantalla=pantalla; cronoRender(); }
@@ -25650,6 +25680,7 @@ function cronoCardCancelada(act){
 }
 // La actividad como está HOY en la Agenda (puede estar movida de día u hora); si ya no está, lo guardado
 function cronoActActual(actId){
+  if(cronoEsEnsayoId(actId)) return cronoEnsayoActual(actId);
   var base=cronoActInfo(actId), f=cronoActDesdeId(actId).fecha||base.fecha;
   if(f){
     var d=parseLocalDate(f), a=new Date(d), b=new Date(d); a.setDate(a.getDate()-31); b.setDate(b.getDate()+31);
@@ -25872,7 +25903,10 @@ var CRONO_ACCIONES={asig_crear:'Asignó', asig_quitar:'Quitó', asig_cambiar:'Re
   item_crear:'Agregó la canción', item_editar:'Editó la canción', item_quitar:'Quitó la canción', item_mover:'Movió la canción',
   indic_crear:'Agregó una indicación', indic_quitar:'Quitó una indicación',
   repertorio_crear:'Sumó al Cancionero', repertorio_editar:'Editó en el Cancionero', repertorio_tono:'Cambió el tono por defecto',
-  repertorio_inactivar:'Inactivó en el Cancionero', repertorio_activar:'Activó en el Cancionero', repertorio_eliminar:'Eliminó del Cancionero'};
+  repertorio_inactivar:'Inactivó en el Cancionero', repertorio_activar:'Activó en el Cancionero', repertorio_eliminar:'Eliminó del Cancionero',
+  ens_crear:'Creó el ensayo extra', ens_editar:'Editó el ensayo extra', ens_eliminar:'Eliminó el ensayo extra', ens_mover:'Movió el ensayo',
+  ens_habitual:'Volvió el ensayo al habitual', ens_cancelar:'Canceló el ensayo', ens_reactivar:'Reactivó el ensayo', ens_nota:'Cambió la nota del ensayo',
+  ens_nova:'Marcó que no va al ensayo', ens_vuelve:'Vuelve al ensayo'};
 function cronoTextoLog(l){
   var acc=l.accion==='cerrada_editar'?(CRONO_ACCIONES[l.sub]||l.sub||'Cambio')+' (actividad cerrada)':(CRONO_ACCIONES[l.accion]||l.accion);
   var d=l.despues||{}, a=l.antes||{}, partes=[];
@@ -25880,6 +25914,7 @@ function cronoTextoLog(l){
   var mom=d.momento||a.momento; if(mom) partes.push(mom+((d.hora||'')?' '+d.hora:''));
   var can=d.cancion||a.cancion; if(can) partes.push(can+(d.tono?' ('+(a.tono&&l.accion==='repertorio_tono'?a.tono+' → ':'')+d.tono+')':''));
   if(d.texto||a.texto) partes.push(d.texto||a.texto);
+  if((l.accion==='ens_mover'||l.sub==='ens_mover')&&d.fecha) partes.push((a.fecha?fmtAA(a.fecha)+' '+(a.hora||'')+' → ':'')+fmtAA(d.fecha)+' '+(d.hora||'')+(d.lugar?' · '+d.lugar:''));
   if((l.accion==='asig_cambiar'||l.sub==='asig_cambiar'||l.accion==='pedido_con_cambio'||l.sub==='pedido_con_cambio')&&a.persona) partes.push(a.persona+' → '+(d.persona||''));
   else if(d.persona||a.persona) partes.push(d.persona||a.persona);
   if(d.tipo) partes.push(d.tipo+(d.con?' (con '+d.con+')':''));
@@ -25921,6 +25956,50 @@ function cronoEventosElegibles(){
     return e.tipoActividad==='habitual';
   }).sort(function(a,b){ return String(a.titulo||'').localeCompare(String(b.titulo||'')); });
 }
+// 🎸 Ensayo habitual de un evento (zzzzz9): un día anterior (día, hora, lugar), el mismo día antes (cuánto antes) o sin ensayo
+function cronoEnsCfgHtml(id){
+  var g=Object.assign({}, CRONO_ENS_DEF, (cronoConfig().ensayosHabituales||{})[String(id)]||{}), k=cronoEsc(id);
+  var st='padding:4px 6px;border:1.5px solid #E5E7EB;border-radius:8px;font-size:12.5px';
+  return '<div class="crono-ens-cfg" data-id="'+k+'" style="flex-basis:100%;display:flex;flex-wrap:wrap;gap:6px;align-items:center;font-size:12.5px;padding:2px 0 4px 26px;color:#374151">'
+    +'🎸 Ensayo: <select class="crono-ens-modo" data-id="'+k+'" style="'+st+'" onchange="cronoEnsCfgToggle(this)">'
+    +[['no','Sin ensayo'],['dia_anterior','Un día anterior'],['mismo_dia','El mismo día, antes']].map(function(o){ return '<option value="'+o[0]+'"'+(g.modo===o[0]?' selected':'')+'>'+o[1]+'</option>'; }).join('')+'</select>'
+    +'<span class="crono-ens-da" data-id="'+k+'" style="display:'+(g.modo==='dia_anterior'?'inline-flex':'none')+';flex-wrap:wrap;gap:6px;align-items:center">'
+    +'<select class="crono-ens-dia" data-id="'+k+'" style="'+st+'">'+DIAS_SEMANA.map(function(d,i){ return '<option value="'+i+'"'+(Number(g.dia)===i?' selected':'')+'>'+d+'</option>'; }).join('')+'</select>'
+    +'<input type="time" class="crono-ens-hora" data-id="'+k+'" value="'+cronoEsc(g.hora||'')+'" style="'+st+'">'
+    +'<input class="crono-ens-lugar" data-id="'+k+'" value="'+cronoEsc(g.lugar||'')+'" placeholder="Lugar (el del evento)" style="'+st+';width:150px"></span>'
+    +'<span class="crono-ens-md" data-id="'+k+'" style="display:'+(g.modo==='mismo_dia'?'inline-flex':'none')+';gap:6px;align-items:center">'
+    +'<select class="crono-ens-min" data-id="'+k+'" style="'+st+'">'+CRONO_ENS_MINUTOS.map(function(m){ return '<option value="'+m+'"'+(Number(g.minutosAntes)===m?' selected':'')+'>'+(m<60?m+' min':Math.floor(m/60)+' h'+(m%60?' '+(m%60)+' min':''))+' antes</option>'; }).join('')+'</select></span>'
+    +'<label class="crono-ens-ag" data-id="'+k+'" style="display:'+(g.modo==='no'?'none':'inline-flex')+';gap:4px;align-items:center"><input type="checkbox" class="crono-ens-agenda" data-id="'+k+'"'+(g.enAgenda===false?'':' checked')+'> Mostrar en la Agenda</label>'
+    +'</div>';
+}
+function cronoEnsCfgToggle(sel){
+  var id=sel.getAttribute('data-id'), m=sel.value;
+  function el(c){ return document.querySelector('.'+c+'[data-id="'+id+'"]'); }
+  var da=el('crono-ens-da'), md=el('crono-ens-md'), ag=el('crono-ens-ag');
+  if(da) da.style.display=m==='dia_anterior'?'inline-flex':'none';
+  if(md) md.style.display=m==='mismo_dia'?'inline-flex':'none';
+  if(ag) ag.style.display=m==='no'?'none':'inline-flex';
+}
+// Lee la configuración de los eventos marcados. Conserva lo guardado de eventos que no están en pantalla.
+function cronoEnsCfgLeer(marcados){
+  var prev=JSON.parse(JSON.stringify(cronoConfig().ensayosHabituales||{})), out={}, error='';
+  Object.keys(prev).forEach(function(k){ if(!document.querySelector('.crono-ens-modo[data-id="'+k+'"]')) out[k]=prev[k]; });
+  marcados.forEach(function(idEv){
+    var k=String(idEv);
+    function el(c){ return document.querySelector('.'+c+'[data-id="'+k+'"]'); }
+    var modo=el('crono-ens-modo'); if(!modo) return;
+    var r={modo:modo.value};
+    if(r.modo==='dia_anterior'){
+      r.dia=Number((el('crono-ens-dia')||{}).value||5); r.hora=String((el('crono-ens-hora')||{}).value||'').trim(); r.lugar=String((el('crono-ens-lugar')||{}).value||'').trim();
+      if(!/^\d{2}:\d{2}$/.test(r.hora)){ var ev=(S.eventos||[]).find(function(e){ return String(e.id)===k; }); error='Falta la hora del ensayo de "'+(ev?ev.titulo:k)+'".'; }
+    }
+    if(r.modo==='mismo_dia') r.minutosAntes=Number((el('crono-ens-min')||{}).value||90);
+    if(r.modo!=='no'){ var ag=el('crono-ens-agenda'); r.enAgenda=ag?!!ag.checked:true; }
+    if(r.modo==='no'&&!prev[k]) return;
+    out[k]=r;
+  });
+  return {valor:out, error:error};
+}
 function cronoRenderAlta(){
   var el=document.getElementById('crono-content'); if(!el) return;
   if(!canCronoAltaEventos()){ cronoUI.pantalla='involucrados'; return cronoRender(); }
@@ -25942,10 +26021,12 @@ function cronoRenderAlta(){
         +(e.tipoActividad==='especial'?' · '+cronoEsc(fmtAA(e.fecha||''))+(e.fechaFin&&e.fechaFin!==e.fecha?' al '+cronoEsc(fmtAA(e.fechaFin)):''):'')
         +(e.estado==='Inactivo'?' · ⏸ pausado':'')+'</span></label>'
         +'<select class="crono-cfg-tipo" data-id="'+cronoEsc(id)+'" style="padding:4px 6px;border:1.5px solid #E5E7EB;border-radius:8px;font-size:12.5px">'
-        +'<option value="celebracion"'+(tipo==='celebracion'?' selected':'')+'>⛪ Celebración</option><option value="evento"'+(tipo==='evento'?' selected':'')+'>📅 Evento</option></select></div>';
+        +'<option value="celebracion"'+(tipo==='celebracion'?' selected':'')+'>⛪ Celebración</option><option value="evento"'+(tipo==='evento'?' selected':'')+'>📅 Evento</option></select>'
+        +cronoEnsCfgHtml(id)+'</div>';
     });
     return s+'</div>';
   }
+  h+='<div style="'+CRONO_CARD+';font-size:12.5px;color:#6B7280">🎸 <b>Ensayo habitual</b> (zzzzz9): cada evento marcado puede tener su ensayo; se arma solo para cada fecha y aparece en 3. Ensayos. Cada ensayo se puede mover o cancelar aparte.</div>';
   h+=seccion('🔁 Habituales', evs.filter(function(e){ return e.tipoActividad!=='especial'; }));
   h+=seccion('📅 Especiales', evs.filter(function(e){ return e.tipoActividad==='especial'; }));
   cel.concat(otros).filter(function(id){ return !evs.some(function(e){ return String(e.id)===id; }); }).forEach(function(id){
@@ -25970,7 +26051,9 @@ async function cronoGuardarAltaUI(btn){
   if(conDatos.length&&!confirm('Hay eventos que dejás de mostrar y ya tienen asignaciones. Las asignaciones no se borran: solo dejan de verse. ¿Seguir?')) return;
   if(btn) btn.disabled=true;
   try{
-    await cronoGuardarConfig({eventosCelebracion:cel, eventosActividad:otros},{accion:'config_eventos'});
+    var ens=cronoEnsCfgLeer(cel.concat(otros));
+    if(ens.error){ alert(ens.error); if(btn) btn.disabled=false; return; }
+    await cronoGuardarConfig({eventosCelebracion:cel, eventosActividad:otros, ensayosHabituales:ens.valor},{accion:'config_eventos'});
     if(typeof showToast==='function') showToast('✅ Eventos guardados','#16A34A');
     cronoUI.pantalla='involucrados';
   }catch(e){
@@ -26107,6 +26190,15 @@ function cronoMisTareasDatos(){
     }
     items.push({tipo:'asig', a:a, act:act});
   });
+  // zzzzz9: ensayos donde estoy convocado (por mi tarea en la actividad que preparan), los próximos 60 días
+  if(me!==null&&typeof cronoFechasEnsayos==='function'){
+    try{
+      var h60=parseLocalDate(hoy); h60.setDate(h60.getDate()+60);
+      cronoFechasEnsayos(hoy, dateToStr(h60)).forEach(function(e){
+        cronoEnsConvocados(e).convocados.forEach(function(it){ if(cronoMismoId(it.a.personaId,me)) items.push({tipo:'ensayo', a:it.a, act:e, it:it}); });
+      });
+    }catch(x){ console.warn('Mis tareas: ensayos', x); }
+  }
   // Pedidos que hice yo sobre tareas que no son mías (desde la vista del equipo): veo la resolución
   (S.crono.pedidos||[]).forEach(function(p){
     if(!p||!p.creadoPor||!cronoMismoId(p.creadoPor.userId,uid)) return;
@@ -26126,7 +26218,8 @@ function renderHomeCronoMisTareas(){
     var h='<div class="card" style="border-left:4px solid #7C3AED;margin-bottom:1.25rem"><div class="card-title" style="margin:0 0 .6rem">🎵 Mis tareas</div>';
     items.forEach(function(it){
       var p=cronoTarea(it.a?it.a.puestoId:it.ped.puestoId)||{nombre:'(tarea)'};
-      h+='<div style="border-top:1px solid #F1F5F9;padding:7px 0;font-size:13px"><div style="color:#6B7280;font-size:12px">'+cronoEsc(cronoActTitulo(it.act))+'</div>';
+      h+='<div style="border-top:1px solid #F1F5F9;padding:7px 0;font-size:13px"><div style="color:#6B7280;font-size:12px">'+(it.act.tipo==='ensayo'?'🎸 ':'')+cronoEsc(cronoActTitulo(it.act))+(it.act.tipo==='ensayo'?(it.act.lugar?' · 📍 '+cronoEsc(it.act.lugar):'')+' · prepara '+cronoEsc(cronoEnsPreparaTxt(it.act)):'')+'</div>';
+      if(it.tipo==='ensayo'){ h+=cronoEnsMisTareaHtml(it)+'</div>'; return; }
       if(it.act.cancelado){
         h+='<div><b>'+cronoEsc(p.nombre)+'</b> · <span style="font-weight:700;color:#991B1B">❌ Cancelado: '+cronoEsc(it.act.cancelado.motivo||'')+'</span></div>';
       } else if(it.tipo==='asig'){
@@ -26154,6 +26247,21 @@ function renderHomeCronoMisTareas(){
   }catch(e){ console.warn('renderHomeCronoMisTareas', e); wrap.innerHTML=''; }
 }
 window.renderHomeCronoMisTareas=renderHomeCronoMisTareas;
+// Mis tareas: un ensayo donde estoy convocado (Acepto / No puedo ir / Voy a ir / Ver canciones)
+function cronoEnsMisTareaHtml(it){
+  var e=it.act, p=cronoTarea(it.a.puestoId)||{nombre:'(tarea)'}, eid=cronoEsc(e.actId), aid=cronoEsc(it.a.id);
+  if(e.cancelado) return '<div><b>'+cronoEsc(p.nombre)+'</b> · <span style="font-weight:700;color:#991B1B">❌ Ensayo cancelado: '+cronoEsc(e.cancelado.motivo||'')+'</span></div>';
+  var c=it.it||it, est=cronoEnsEstado(e, c), cerr=cronoActCerrada(e.fecha);
+  var h='<div style="display:flex;flex-wrap:wrap;align-items:center;gap:6px"><b>'+cronoEsc(p.nombre)+'</b> '+cronoBadge(est);
+  if(!cerr&&est==='pendiente') h+=cronoBtn('✅ Acepto',"cronoEnsAccionAceptar('"+eid+"','"+aid+"','persona')",'background:#16A34A;color:#fff;border-color:#16A34A');
+  if(!cerr&&est!=='nova') h+=cronoBtn('No puedo ir',"cronoEnsAbrirNoVa('"+eid+"','"+aid+"')");
+  if(!cerr&&est==='nova'&&c.noVa.porPersona) h+=cronoBtn('Voy a ir',"cronoEnsAccionVuelve('"+eid+"','"+aid+"')");
+  if(cronoEnsCancionesItems(e).length) h+=cronoBtn('🎵 Ver canciones',"cronoVistaMusicos('"+cronoEsc(e.preparaActId)+"')");
+  h+='</div>';
+  if(est==='nova') h+='<div style="font-size:12px;color:#475569;background:#F1F5F9;padding:4px 8px;border-radius:8px;margin-top:4px">'+(c.noVa.porPersona?'Avisaste que no vas a este ensayo':'Tu líder marcó que no vas a este ensayo')+(c.noVa.motivo?': '+cronoEsc(c.noVa.motivo):'')+'. Seguís en la actividad.</div>';
+  if(e.nota) h+='<div style="font-size:12px;color:#374151;margin-top:4px">📝 '+cronoEsc(e.nota)+'</div>';
+  return h;
+}
 
 // ════ 1.2 · Orden de Celebraciones y Canciones (zzzzz8) ════
 // Decidido con Marito (13/12/26): momentos con hora ESTIMADA manual (sin duraciones automáticas); "Alabanza" y
@@ -26368,15 +26476,15 @@ async function cronoActivarCancion(cid){
 
 // ── Pestañas del módulo ──
 function cronoTabsHtml(activa){
-  var tabs=[['involucrados','1. Involucrados Actividades'],['orden','2. Orden de Celebraciones'],['canciones','🎵 Canciones']];
+  var tabs=[['involucrados','1. Involucrados Actividades'],['orden','2. Orden de Celebraciones'],['ensayos','3. Ensayos'],['canciones','🎵 Canciones']];
   return '<div style="display:flex;flex-wrap:wrap;gap:6px;margin-bottom:12px">'+tabs.map(function(t){
     var on=activa===t[0];
     return '<button class="btn btn-sm" style="'+(on?'background:#1F4E79;color:#fff;border-color:#1F4E79;font-weight:700':'background:#fff')+'" onclick="cronoIr(\''+t[0]+'\')">'+t[1]+'</button>';
-  }).join('')+'<span style="font-size:12px;'+CRONO_SUB+';align-self:center;margin-left:4px">3. Ensayos llega en la próxima etapa</span></div>';
+  }).join('')+'</div>';
 }
-function cronoSelectorVista(){
+function cronoSelectorVista(fnVista){
   var vs=[['prox4','Próximos 4'],['semana','Semana'],['mes','Mes']];
-  var v=cronoActividadesVista();
+  var v=(fnVista||cronoActividadesVista)();
   var h='<div style="display:flex;flex-wrap:wrap;align-items:center;gap:6px;margin-bottom:12px">'+vs.map(function(x){
     var on=cronoUI.vista===x[0];
     return '<button class="btn btn-sm" style="'+(on?'background:#1F4E79;color:#fff;border-color:#1F4E79':'')+'" onclick="cronoSetVista(\''+x[0]+'\')">'+x[1]+'</button>';
@@ -26625,6 +26733,537 @@ function cronoTextoOrdenWA(act){
   });
   return l.join('\n');
 }
+
+// ════ 1.3 · Ensayos (zzzzz9) ════
+// Decidido con Marito (13/12/26, ver claude/Diseno_Cronograma_13.md):
+// - Una sola Alta de Eventos (la de 1. Involucrados): cada evento marcado puede tener su ENSAYO HABITUAL
+//   (gdv_crono_config.ensayosHabituales[eventoId] = {modo:'dia_anterior'|'mismo_dia'|'no', dia, hora, lugar, minutosAntes, enAgenda}).
+//   Cada fecha de ese evento tiene su ensayo (id 'ens_<actId>'), sin crearlo a mano; se recalcula solo desde la fecha REAL
+//   de la actividad. Cada uno se puede mover (día, hora, lugar) o cancelar aparte (registro en gdv_crono_acts).
+// - Ensayos extra (id 'ensx_…'): siempre vinculados a una actividad de Involucrados. No hay ensayos sueltos.
+// - Convocados EN VIVO: los asignados de las tareas de Adoración de la actividad que prepara. "No va" (motivo opcional)
+//   no los saca de la actividad. Se puede sumar a alguien solo al ensayo. La aceptación es aparte de la actividad.
+// - Canciones: en vivo, del orden de la actividad que prepara. Sin documentos ni claves nuevas de Firestore.
+var CRONO_ENS_DEF={modo:'no', dia:5, hora:'21:00', lugar:'', minutosAntes:90, enAgenda:true};
+var CRONO_ENS_MINUTOS=[30,45,60,90,120,150,180];
+function cronoEsEnsayoId(id){ return /^ensx?_/.test(String(id===undefined||id===null?'':id)); }
+function cronoActReg(id){ return (S.crono.acts||[]).find(function(a){ return a&&String(a.id)===String(id); })||null; }
+// Regla del ensayo habitual de un evento de la Agenda (null = sin ensayo habitual)
+function cronoEnsRegla(eventoId){
+  if(eventoId===undefined||eventoId===null||eventoId==='') return null;
+  var m=(cronoConfig().ensayosHabituales||{})[String(eventoId)];
+  if(!m||!m.modo||m.modo==='no') return null;
+  var r=Object.assign({}, CRONO_ENS_DEF, m);
+  if(r.modo==='dia_anterior'&&!/^\d{2}:\d{2}$/.test(String(r.hora||''))) return null;
+  return r;
+}
+function cronoDos(n){ return (n<10?'0':'')+n; }
+// Fecha, hora y lugar del ensayo habitual de una actividad, según la regla
+function cronoEnsBase(act, regla){
+  if(!act||!act.fecha||!regla) return null;
+  var d=parseLocalDate(act.fecha), lugar=String(regla.lugar||'').trim()||act.lugar||'';
+  if(regla.modo==='mismo_dia'){
+    var p=String(act.horario||'').split(':');
+    if(p.length<2) return null;
+    d.setHours(parseInt(p[0],10)||0, (parseInt(p[1],10)||0)-(Number(regla.minutosAntes)||0), 0, 0);
+    return {fecha:dateToStr(d), horario:cronoDos(d.getHours())+':'+cronoDos(d.getMinutes()), lugar:lugar};
+  }
+  // un día anterior: el día de la semana elegido, ANTES de la actividad (si es el mismo día de la semana, la semana anterior)
+  var dia=Number(regla.dia), i=0;
+  do{ d.setDate(d.getDate()-1); i++; }while(d.getDay()!==dia&&i<7);
+  return {fecha:dateToStr(d), horario:String(regla.hora||''), lugar:lugar};
+}
+// Ensayo habitual de una actividad (o null si su evento no tiene ensayo habitual)
+function cronoEnsayoHabitualDe(act){
+  if(!act||!act.actId||cronoEsEnsayoId(act.actId)) return null;
+  var regla=cronoEnsRegla(act.eventoId); if(!regla) return null;
+  var base=cronoEnsBase(act, regla); if(!base) return null;
+  var id='ens_'+act.actId, r=cronoActReg(id);
+  var e={actId:id, tipo:'ensayo', habitual:true, preparaActId:act.actId, prepara:act, nombre:'Ensayo', fecha:base.fecha, horario:base.horario,
+    lugar:base.lugar, enAgenda:regla.enAgenda!==false, nota:(r&&r.nota)||'', movido:false, movidoDesde:'', aviso:'', cancelado:null};
+  if(r&&r.movidoManual){
+    e.movido=true; e.movidoDesde=celebFechaTxt(base.fecha)+' · '+base.horario;
+    if(r.fecha) e.fecha=r.fecha; if(r.horario) e.horario=r.horario; if(r.lugar!==undefined&&r.lugar!==null) e.lugar=r.lugar;
+    if(r.baseFecha&&(r.baseFecha!==base.fecha||r.baseHorario!==base.horario)) e.aviso='La actividad cambió de día u hora después de mover este ensayo: revisalo.';
+  }
+  if(r&&r.cancelado) e.cancelado=r.cancelado;
+  else if(act.cancelado) e.cancelado={motivo:'Se canceló la actividad que prepara'+(act.cancelado.motivo?' ('+act.cancelado.motivo+')':''), deActividad:true};
+  return e;
+}
+function cronoEnsayoExtraDe(r){
+  var act=cronoActActual(r.preparaActId);
+  var e={actId:String(r.id), tipo:'ensayo', habitual:false, preparaActId:r.preparaActId, prepara:act, nombre:r.nombre||'Ensayo extra', fecha:r.fecha||'',
+    horario:r.horario||'', lugar:r.lugar||'', enAgenda:r.enAgenda!==false, nota:r.nota||'', movido:false, movidoDesde:'', aviso:'', cancelado:r.cancelado||null};
+  if(!e.cancelado&&act&&act.cancelado) e.cancelado={motivo:'Se canceló la actividad que prepara'+(act.cancelado.motivo?' ('+act.cancelado.motivo+')':''), deActividad:true};
+  return e;
+}
+// Un ensayo por su id (habitual 'ens_<actId>' o extra 'ensx_…'), como está HOY
+function cronoEnsayoActual(id){
+  id=String(id);
+  if(id.indexOf('ensx_')===0){
+    var r=cronoActReg(id);
+    return r?cronoEnsayoExtraDe(r):{actId:id, tipo:'ensayo', habitual:false, fecha:'', horario:'', nombre:'Ensayo extra', huerfano:true};
+  }
+  var padre=cronoActActual(id.slice(4)), e=cronoEnsayoHabitualDe(padre);
+  if(e) return e;
+  var g=cronoActReg(id);
+  return {actId:id, tipo:'ensayo', habitual:true, preparaActId:id.slice(4), prepara:padre, nombre:'Ensayo', fecha:(g&&g.fecha)||'', horario:(g&&g.horario)||'', lugar:(g&&g.lugar)||'', sinRegla:true};
+}
+// Ensayos con fecha entre desde y hasta ('AAAA-MM-DD'), ordenados por fecha y hora
+function cronoFechasEnsayos(desde, hasta){
+  var out=[], h8=parseLocalDate(hasta); h8.setDate(h8.getDate()+8);
+  cronoFechasActividades(desde, dateToStr(h8)).forEach(function(act){
+    var e=cronoEnsayoHabitualDe(act);
+    if(e&&e.fecha>=desde&&e.fecha<=hasta) out.push(e);
+  });
+  (S.crono.acts||[]).forEach(function(r){
+    if(!r||r.tipo!=='ensayo'||String(r.id).indexOf('ensx_')!==0) return;
+    if(!r.fecha||r.fecha<desde||r.fecha>hasta) return;
+    out.push(cronoEnsayoExtraDe(r));
+  });
+  return out.sort(function(a,b){ return a.fecha.localeCompare(b.fecha)||String(a.horario).localeCompare(String(b.horario)); });
+}
+function cronoProximosEnsayos(n){
+  var hoy=cronoHoyBA(), h=parseLocalDate(hoy); h.setMonth(h.getMonth()+6);
+  return cronoFechasEnsayos(hoy, dateToStr(h)).slice(0, n||4);
+}
+function cronoEnsayosVista(){
+  if(cronoUI.vista==='prox4') return {lista:cronoProximosEnsayos(4), titulo:'Próximos 4 ensayos'};
+  var r=cronoRangoVista(cronoUI.vista, cronoUI.offset);
+  return {lista:cronoFechasEnsayos(r.desde, r.hasta), titulo:r.titulo};
+}
+function cronoPuedeArmarEnsayos(){ return cronoPermAdoracion('crono_asignar_adoracion'); }
+
+// ── Convocados (en vivo) ──
+function cronoEnsNoVaDe(ensId, asigId){
+  return (S.crono.asig||[]).find(function(x){ return x&&x.actId===ensId&&x.noVa&&x.vigente!==false&&x.refAsigId===asigId; })||null;
+}
+function cronoEnsConvocados(e){
+  var conv=[];
+  if(e.preparaActId) cronoTareasAdoracion(e.preparaActId).forEach(function(p){
+    var opcional=(p.plantillas||[]).indexOf('ensayo')===-1;
+    cronoAsigsTarea(e.preparaActId, p.id).forEach(function(a){ conv.push({a:a, p:p, propia:false, opcional:opcional, noVa:cronoEnsNoVaDe(e.actId, a.id)}); });
+  });
+  var propias=cronoAsigsAct(e.actId).filter(function(a){ return !a.noVa; }).map(function(a){
+    return {a:a, p:cronoTarea(a.puestoId)||{nombre:'(tarea)'}, propia:true, opcional:false, noVa:null};
+  });
+  return {convocados:conv, propias:propias};
+}
+function cronoEnsEstado(e, it){
+  if(it.noVa) return 'nova';
+  if(it.propia&&cronoPedidoAbierto(it.a.id)) return 'pidio';
+  var ac=cronoAceptDe(it.a.id, e.actId);
+  if(ac) return ac.por==='persona'?'acepto':'lider';
+  return 'pendiente';
+}
+function cronoEnsResumen(e){
+  var c=cronoEnsConvocados(e), r={convocados:0, aceptaron:0, sinAceptar:0, noVan:0, pedidos:0};
+  c.convocados.concat(c.propias).forEach(function(it){
+    var est=cronoEnsEstado(e, it);
+    if(est==='nova'){ r.noVan++; return; }
+    r.convocados++;
+    if(est==='acepto'||est==='lider') r.aceptaron++; else r.sinAceptar++;
+    if(est==='pidio') r.pedidos++;
+  });
+  return r;
+}
+function cronoEnsBuscarConvocado(e, asigId){
+  var c=cronoEnsConvocados(e);
+  return c.convocados.concat(c.propias).find(function(it){ return it.a.id===asigId; })||null;
+}
+
+// ── Guardados (todo por cronoLote: una operación, un evento de historial por acción) ──
+function cronoEnsRegBase(e){ return {id:e.actId, tipo:'ensayo', habitual:!!e.habitual, preparaActId:e.preparaActId}; }
+// Cierre sin el control de "cancelado" (para cancelar y reactivar un ensayo)
+function cronoValidarCierreEns(e, cer){
+  return function(){
+    if(!cronoActCerrada(e.fecha)) return;
+    if(!cronoPuedeEditarCerrada()) throw cronoErr('CRONO_CERRADA');
+    if(!cer||!cer.motivo) throw cronoErr('CRONO_CERRADA_MOTIVO');
+  };
+}
+function cronoValidarSinNoVa(ensId, asigId){
+  return function(docs){
+    var lst=[]; try{ lst=JSON.parse((docs.cronograma||{})[CRONO_K.asig]||'[]')||[]; }catch(x){}
+    if(lst.some(function(x){ return x&&x.actId===ensId&&x.noVa&&x.vigente!==false&&x.refAsigId===asigId; })) throw cronoErr('CRONO_NOVA_YA');
+  };
+}
+function cronoEnsValidarDatos(d){
+  if(!/^\d{4}-\d{2}-\d{2}$/.test(String(d.fecha||''))) throw cronoErr('CRONO_ENS_FECHA');
+  if(!/^\d{2}:\d{2}$/.test(String(d.horario||''))) throw cronoErr('CRONO_ENS_HORA');
+}
+// "No va al ensayo" (motivo opcional): no lo saca de la actividad que prepara
+async function cronoEnsMarcarNoVa(e, a, motivo, porPersona, cer){
+  var p=cronoTarea(a.puestoId);
+  var reg={id:cronoNuevoId('cr'), actId:e.actId, noVa:true, refAsigId:a.id, personaId:null, persona:cronoNombreAsig(a), puestoId:null,
+    motivo:String(motivo||'').trim(), porPersona:!!porPersona, vigente:true};
+  await cronoLote(cronoOpAct(e).concat([{clave:CRONO_K.asig, registro:reg}]),
+    [cronoEv({accion:'ens_nova', entidad:CRONO_K.asig, entidadId:reg.id, despues:{tarea:p?p.nombre:'', persona:cronoNombreAsig(a)}, motivo:reg.motivo||undefined}, e, cer)],
+    {antes:cronoValidarCierre(e, cer), validarNube:cronoValidarSinNoVa(e.actId, a.id)});
+  return reg;
+}
+async function cronoEnsVuelve(e, nv, cer){
+  await cronoLote([{clave:CRONO_K.asig, quitar:nv.id}],
+    [cronoEv({accion:'ens_vuelve', entidad:CRONO_K.asig, entidadId:nv.id, despues:{persona:nv.persona||''}}, e, cer)],
+    {antes:cronoValidarCierre(e, cer)});
+}
+// Mover un ensayo (día, hora y lugar). En un habitual queda marcado "movido a mano" (ya no se recalcula solo)
+async function cronoEnsMover(e, d, cer){
+  cronoEnsValidarDatos(d);
+  var reg=Object.assign(cronoEnsRegBase(e), {fecha:d.fecha, horario:d.horario, lugar:String(d.lugar||'').trim()});
+  if(e.habitual){
+    var base=cronoEnsBase(e.prepara, cronoEnsRegla(e.prepara&&e.prepara.eventoId));
+    reg.movidoManual=true; reg.baseFecha=base?base.fecha:''; reg.baseHorario=base?base.horario:'';
+  }
+  await cronoLote([{clave:CRONO_K.acts, registro:reg}],
+    [cronoEv({accion:'ens_mover', entidad:CRONO_K.acts, entidadId:e.actId, antes:{fecha:e.fecha, hora:e.horario, lugar:e.lugar||''}, despues:{fecha:d.fecha, hora:d.horario, lugar:reg.lugar}}, e, cer)],
+    {antes:cronoValidarCierre(e, cer)});
+}
+async function cronoEnsVolverHabitual(e, cer){
+  await cronoLote([{clave:CRONO_K.acts, registro:Object.assign(cronoEnsRegBase(e), {movidoManual:false})}],
+    [cronoEv({accion:'ens_habitual', entidad:CRONO_K.acts, entidadId:e.actId, antes:{fecha:e.fecha, hora:e.horario}}, e, cer)],
+    {antes:cronoValidarCierre(e, cer)});
+}
+async function cronoEnsCancelar(e, motivo, cer){
+  if(String(motivo||'').trim().length<COMENT_MIN) throw cronoErr('CRONO_MOTIVO_CORTO');
+  var u=cronoUsuario();
+  await cronoLote([{clave:CRONO_K.acts, registro:Object.assign(cronoEnsRegBase(e), {cancelado:{motivo:String(motivo).trim(), por:u.nombre, ts:Date.now()}})}],
+    [cronoEv({accion:'ens_cancelar', entidad:CRONO_K.acts, entidadId:e.actId, motivo:String(motivo).trim()}, e, cer)],
+    {antes:cronoValidarCierreEns(e, cer)});
+}
+async function cronoEnsReactivar(e, cer){
+  await cronoLote([{clave:CRONO_K.acts, registro:Object.assign(cronoEnsRegBase(e), {cancelado:null})}],
+    [cronoEv({accion:'ens_reactivar', entidad:CRONO_K.acts, entidadId:e.actId}, e, cer)],
+    {antes:cronoValidarCierreEns(e, cer)});
+}
+async function cronoEnsGuardarNota(e, nota, cer){
+  await cronoLote([{clave:CRONO_K.acts, registro:Object.assign(cronoEnsRegBase(e), {nota:String(nota||'').trim()})}],
+    [cronoEv({accion:'ens_nota', entidad:CRONO_K.acts, entidadId:e.actId, despues:{texto:String(nota||'').trim()}}, e, cer)],
+    {antes:cronoValidarCierre(e, cer)});
+}
+// Ensayo extra: siempre vinculado a una actividad de Involucrados (celebración o evento)
+async function cronoEnsCrearExtra(d){
+  cronoEnsValidarDatos(d);
+  if(!d.preparaActId||cronoEsEnsayoId(d.preparaActId)) throw cronoErr('CRONO_ENS_ACT');
+  var act=cronoActActual(d.preparaActId);
+  if(!act||!act.fecha) throw cronoErr('CRONO_ENS_ACT');
+  var reg={id:cronoNuevoId('ensx'), tipo:'ensayo', habitual:false, preparaActId:act.actId, fecha:d.fecha, horario:d.horario,
+    lugar:String(d.lugar||'').trim(), nombre:String(d.nombre||'').trim(), enAgenda:d.enAgenda!==false, nota:String(d.nota||'').trim()};
+  await cronoLote([{clave:CRONO_K.acts, registro:reg}],
+    [{accion:'ens_crear', actId:reg.id, entidad:CRONO_K.acts, entidadId:reg.id, despues:{fecha:reg.fecha, hora:reg.horario, lugar:reg.lugar, texto:reg.nombre, prepara:cronoActTitulo(act)}}]);
+  return reg;
+}
+async function cronoEnsEditarExtra(e, d, cer){
+  cronoEnsValidarDatos(d);
+  var reg=Object.assign(cronoEnsRegBase(e), {fecha:d.fecha, horario:d.horario, lugar:String(d.lugar||'').trim(), nombre:String(d.nombre||'').trim(), enAgenda:d.enAgenda!==false});
+  await cronoLote([{clave:CRONO_K.acts, registro:reg}],
+    [cronoEv({accion:'ens_editar', entidad:CRONO_K.acts, entidadId:e.actId, antes:{fecha:e.fecha, hora:e.horario, lugar:e.lugar||'', texto:e.nombre}, despues:{fecha:reg.fecha, hora:reg.horario, lugar:reg.lugar, texto:reg.nombre}}, e, cer)],
+    {antes:cronoValidarCierre(e, cer)});
+}
+async function cronoEnsEliminarExtra(e, cer){
+  await cronoLote([{clave:CRONO_K.acts, quitar:e.actId}],
+    [cronoEv({accion:'ens_eliminar', entidad:CRONO_K.acts, entidadId:e.actId, antes:{fecha:e.fecha, hora:e.horario, texto:e.nombre}}, e, cer)],
+    {antes:cronoValidarCierreEns(e, cer)});
+}
+
+// ── Pantallas: 3. Ensayos ──
+function cronoEnsPreparaTxt(e){
+  var a=e.prepara;
+  if(!a||!a.fecha) return '⚠️ La actividad ya no está en la Agenda';
+  return (a.tipo==='celebracion'?'⛪ ':'📅 ')+celebFechaTxt(a.fecha)+(a.horario?' · '+a.horario:'')+(a.nombre?' · '+a.nombre:'');
+}
+function cronoEnsTitulo(e){ return '🎸 '+(e.habitual?'Ensayo':cronoEsc(e.nombre||'Ensayo extra')); }
+function cronoRenderEnsayos(){
+  var el=document.getElementById('crono-content'); if(!el) return;
+  var sv=cronoSelectorVista(cronoEnsayosVista);
+  cronoUI.acts={}; sv.lista.forEach(function(e){ cronoUI.acts[e.actId]=e; });
+  var h=cronoTabsHtml('ensayos')+'<div style="display:flex;flex-wrap:wrap;align-items:center;gap:8px;margin-bottom:10px">'
+    +'<div style="'+CRONO_TIT+';margin-right:auto">3. Ensayos</div>';
+  if(cronoPuedeArmarEnsayos()) h+='<button class="btn btn-sm btn-primary" onclick="cronoEnsAbrirExtra()">＋ Ensayo extra</button>';
+  h+='</div>'+sv.html;
+  var cfg=cronoConfig(), hayReglas=Object.keys(cfg.ensayosHabituales||{}).some(function(k){ return cronoEnsRegla(k); });
+  if(!hayReglas) h+='<div style="'+CRONO_CARD+';color:#6B7280;font-size:13px">Los ensayos habituales se configuran en <b>1. Involucrados → 📅 Alta de Eventos</b> (🎸 Ensayo de cada evento).</div>';
+  if(!sv.lista.length){ el.innerHTML=h+'<div style="'+CRONO_CARD+';color:#6B7280;font-size:13px">No hay ensayos en este período.</div>'; return; }
+  h+='<div style="display:grid;grid-template-columns:repeat(auto-fill,minmax(320px,1fr));gap:12px">'+sv.lista.map(cronoCardEnsayo).join('')+'</div>';
+  el.innerHTML=h;
+}
+function cronoCardEnsayo(e){
+  var id=cronoEsc(e.actId), canc=!!e.cancelado;
+  var h='<div onclick="cronoAbrirEnsayo(\''+id+'\')" style="'+CRONO_CARD+';margin-bottom:0;cursor:pointer;'+(canc?'background:#F3F4F6;':'')+'">'
+    +'<div style="display:flex;justify-content:space-between;gap:6px;align-items:flex-start">'
+    +'<div style="font-weight:700;color:'+(canc?'#6B7280;text-decoration:line-through':'#1F4E79')+'">'+cronoEsc(celebFechaTxt(e.fecha))+(e.horario?' · '+cronoEsc(e.horario):'')+'</div>'
+    +'<span style="font-size:10.5px;font-weight:700;padding:2px 8px;border-radius:999px;'+(e.enAgenda?'background:#E0F2FE;color:#075985">En la Agenda':'background:#F1F5F9;color:#475569">Solo en Adoración')+'</span></div>'
+    +'<div style="font-size:12.5px;color:#374151">'+cronoEnsTitulo(e)+(e.habitual?' habitual':'')+(e.lugar?' · 📍 '+cronoEsc(e.lugar):'')+'</div>'
+    +'<div style="font-size:12.5px;margin-top:4px">Prepara: <b>'+cronoEsc(cronoEnsPreparaTxt(e))+'</b></div>';
+  if(e.movido) h+='<div style="font-size:11.5px;font-weight:700;color:#92400E">✏️ Movido · el habitual era '+cronoEsc(e.movidoDesde)+'</div>';
+  if(e.aviso) h+='<div style="font-size:11.5px;color:#B91C1C">⚠️ '+cronoEsc(e.aviso)+'</div>';
+  if(canc) return h+'<div style="font-size:12.5px;font-weight:700;color:#991B1B;background:#FEE2E2;display:inline-block;padding:3px 8px;border-radius:6px;margin-top:6px">❌ Cancelado: '+cronoEsc(e.cancelado.motivo||'')+'</div></div>';
+  var r=cronoEnsResumen(e), partes=['<span style="color:#334155">'+r.convocados+' convocado'+(r.convocados===1?'':'s')+'</span>'];
+  if(r.aceptaron) partes.push('<span style="color:#166534">'+r.aceptaron+' aceptaron</span>');
+  if(r.sinAceptar) partes.push('<span style="color:#92400E">'+r.sinAceptar+' sin aceptar</span>');
+  if(r.noVan) partes.push('<span style="color:#475569">'+r.noVan+' no va'+(r.noVan===1?'':'n')+'</span>');
+  if(r.pedidos) partes.push('<span style="color:#991B1B">🔁 '+r.pedidos+'</span>');
+  h+='<div style="font-size:12px;margin-top:6px">'+partes.join(' · ')+'</div>';
+  if(cronoActCerrada(e.fecha)) h+='<div style="font-size:11px;font-weight:700;color:#6B7280;margin-top:4px">🔒 Cerrado</div>';
+  return h+'</div>';
+}
+function cronoAbrirEnsayo(id){ cronoUI.ensAct=id; cronoUI.pantalla='ensayo_act'; cronoRender(); }
+function cronoRenderEnsayoAct(){
+  var el=document.getElementById('crono-content'); if(!el) return;
+  var e=cronoActActual(cronoUI.ensAct);
+  if(!e||!e.fecha){ cronoUI.pantalla='ensayos'; return cronoRender(); }
+  cronoUI.acts[e.actId]=e;
+  var id=cronoEsc(e.actId), puede=cronoPuedeArmarEnsayos(), cerrada=cronoActCerrada(e.fecha), editable=!cerrada||cronoPuedeEditarCerrada(), canc=!!e.cancelado;
+  var me=cronoMiMemberId();
+  var h='<div style="display:flex;align-items:center;gap:8px;margin-bottom:10px"><button class="btn btn-sm" onclick="cronoIr(\'ensayos\')">◀ Volver</button>'
+    +'<div style="'+CRONO_TIT+'">'+cronoEnsTitulo(e)+' · '+cronoEsc(celebFechaTxt(e.fecha))+(e.horario?' · '+cronoEsc(e.horario):'')+'</div></div>';
+  // Datos
+  h+='<div style="'+CRONO_CARD+';font-size:13px;line-height:1.55">'
+    +'<div>'+(e.habitual?'Ensayo habitual':'Ensayo extra')+(e.lugar?' · 📍 <b>'+cronoEsc(e.lugar)+'</b>':'')+'</div>'
+    +'<div>Prepara: <b>'+cronoEsc(cronoEnsPreparaTxt(e))+'</b></div>'
+    +'<div>En la Agenda: <b>'+(e.enAgenda?'Sí':'No')+'</b></div>'
+    +(e.movido?'<div style="color:#92400E;font-weight:700">✏️ Movido · el habitual era '+cronoEsc(e.movidoDesde)+'</div>':'')
+    +(e.aviso?'<div style="color:#B91C1C">⚠️ '+cronoEsc(e.aviso)+'</div>':'')
+    +(e.nota?'<div style="margin-top:4px;background:#F8FAFC;border:1px solid #E5E7EB;border-radius:8px;padding:6px 8px">📝 '+cronoEsc(e.nota)+'</div>':'')
+    +(cerrada?'<div style="color:#6B7280">🔒 Cerrado'+(editable?' (podés cambiarlo con motivo)':'')+'</div>':'');
+  if(canc) h+='<div style="font-weight:700;color:#991B1B;background:#FEE2E2;display:inline-block;padding:3px 8px;border-radius:6px;margin-top:6px">❌ Cancelado: '+cronoEsc(e.cancelado.motivo||'')+'</div>';
+  var btns=['<button class="btn btn-sm" title="Compartir por WhatsApp" style="background:#16A34A;color:#fff;border-color:#16A34A;font-weight:700" onclick="cronoEnsCompartirWA(\''+id+'\')">WA</button>'];
+  if(e.prepara&&e.prepara.actId&&cronoMomentosAct(e.prepara.actId).length) btns.push(cronoBtn('👁 Ver orden',"cronoVistaMusicos('"+cronoEsc(e.prepara.actId)+"')"));
+  btns.push(cronoBtn('📜 Historial',"cronoAbrirHistorial('"+id+"')"));
+  if(puede&&editable&&!canc){
+    btns.push(cronoBtn(e.habitual?'✏️ Mover este ensayo':'✏️ Editar',"cronoEnsAbrirMover('"+id+"')"));
+    if(e.movido) btns.push(cronoBtn('↩️ Volver al habitual',"cronoEnsAccion('"+id+"','habitual')"));
+    btns.push(cronoBtn('📝 Nota',"cronoEnsAbrirNota('"+id+"')"));
+  }
+  if(puede&&editable){
+    if(canc&&!e.cancelado.deActividad) btns.push(cronoBtn('↩️ Reactivar',"cronoEnsAccion('"+id+"','reactivar')"));
+    if(!canc&&e.habitual) btns.push(cronoBtn('❌ Cancelar este ensayo',"cronoEnsAccion('"+id+"','cancelar')",'color:#991B1B'));
+    if(!e.habitual) btns.push(cronoBtn('🗑 Eliminar',"cronoEnsAccion('"+id+"','eliminar')",'color:#B91C1C'));
+  }
+  h+='<div style="display:flex;flex-wrap:wrap;gap:6px;margin-top:10px">'+btns.join('')+'</div></div>';
+  // Convocados
+  var c=cronoEnsConvocados(e);
+  h+='<div style="'+CRONO_CARD+'"><div style="font-weight:700;color:#1F4E79">Convocados</div>'
+    +'<div style="font-size:12px;color:#6B7280;margin-bottom:6px">Salen en vivo de lo asignado en Adoración para la actividad que prepara. Cada uno acepta el ensayo aparte.</div>';
+  if(!c.convocados.length) h+='<div style="font-size:12.5px;color:#9CA3AF">Todavía no hay nadie asignado en Adoración para esa actividad.</div>';
+  c.convocados.forEach(function(it){ h+=cronoEnsFilaHtml(e, it, puede, editable, me); });
+  h+='<div style="font-weight:700;color:#1F4E79;font-size:13px;margin-top:10px">Solo para este ensayo</div>';
+  if(!c.propias.length) h+='<div style="font-size:12.5px;color:#9CA3AF">Nadie sumado.</div>';
+  c.propias.forEach(function(it){ h+=cronoEnsFilaHtml(e, it, puede, editable, me); });
+  if(puede&&editable&&!canc) h+='<button class="btn btn-sm" style="margin-top:8px;width:100%;border-style:dashed;color:#1F4E79;font-weight:700" onclick="cronoEnsAbrirSumar(\''+id+'\')">＋ Sumar a alguien solo al ensayo</button>';
+  h+='</div>';
+  // Canciones (en vivo, del orden de la actividad que prepara)
+  h+='<div style="'+CRONO_CARD+'"><div style="font-weight:700;color:#1F4E79">Canciones</div>'
+    +'<div style="font-size:12px;color:#6B7280;margin-bottom:6px">Del orden de la actividad que prepara, en vivo. Se editan en 2. Orden de Celebraciones.</div>'
+    +cronoEnsCancionesHtml(e)+'</div>';
+  el.innerHTML=h;
+}
+function cronoEnsCancionesItems(e){
+  var out=[];
+  if(!e.prepara||!e.prepara.actId) return out;
+  cronoMomentosAct(e.prepara.actId).forEach(function(m){ cronoItemsMomento(m.id).forEach(function(it){ out.push({m:m, it:it, c:cronoCancion(it.cancionId)||{titulo:'?'}}); }); });
+  return out;
+}
+function cronoEnsCancionesHtml(e){
+  var l=cronoEnsCancionesItems(e);
+  if(!l.length) return '<div style="font-size:12.5px;color:#9CA3AF">Todavía no hay canciones en el orden de esa actividad.</div>';
+  return '<ol style="margin:0;padding-left:20px;font-size:13px;line-height:1.7">'+l.map(function(x){
+    return '<li><b>'+cronoEsc(x.c.titulo)+'</b>'+(x.it.tono?' · '+cronoEsc(cronoTonoTxt(x.it.tono)):' · <span style="color:#92400E">sin tono</span>')
+      +(cronoVozTxt(x.it)?' · 🎤 '+cronoEsc(cronoVozTxt(x.it)):'')
+      +(x.c.youtube?' · <a href="'+cronoEsc(x.c.youtube)+'" target="_blank" rel="noopener">▶ enlace</a>':' · <span style="color:#92400E">sin enlace</span>')+'</li>';
+  }).join('')+'</ol>';
+}
+function cronoEnsFilaHtml(e, it, puede, editable, me){
+  var est=cronoEnsEstado(e, it), canc=!!e.cancelado, cerrada=cronoActCerrada(e.fecha), eid=cronoEsc(e.actId), aid=cronoEsc(it.a.id);
+  var esMia=me!==null&&cronoMismoId(it.a.personaId, me);
+  var h='<div style="border-top:1px solid #F1F5F9;padding:6px 0;display:flex;flex-wrap:wrap;gap:6px;align-items:center;justify-content:space-between">'
+    +'<div style="min-width:0"><div style="font-size:11px;color:#6B7280">'+cronoEsc(it.p.nombre)+(it.opcional?' (opcional en el ensayo)':'')+'</div>'
+    +'<b style="font-size:13px'+(est==='nova'?';text-decoration:line-through;color:#6B7280':'')+'">'+cronoEsc(cronoNombreAsig(it.a))+'</b> '+cronoBadge(est)
+    +(it.noVa?'<div style="font-size:11.5px;color:#6B7280">No va al ensayo'+(it.noVa.motivo?': '+cronoEsc(it.noVa.motivo):'')+(it.noVa.porPersona?' (lo avisó la persona)':'')+' · sigue en la actividad</div>':'')
+    +'</div><div style="display:flex;flex-wrap:wrap;gap:4px">';
+  if(!canc&&(!cerrada||editable)){
+    if(it.propia&&puede&&editable) h+=cronoBtn('Ver',"cronoAbrirAsig('"+aid+"')");
+    if(!it.propia){
+      if(est==='pendiente'&&esMia&&!cerrada) h+=cronoBtn('✅ Acepto',"cronoEnsAccionAceptar('"+eid+"','"+aid+"','persona')",'background:#16A34A;color:#fff;border-color:#16A34A');
+      if(est==='pendiente'&&puede&&editable) h+=cronoBtn('Me lo confirmó',"cronoEnsAccionAceptar('"+eid+"','"+aid+"','lider')");
+      if(est!=='nova'&&(puede&&editable||esMia&&!cerrada)) h+=cronoBtn(esMia&&!puede?'No puedo ir':'No va',"cronoEnsAbrirNoVa('"+eid+"','"+aid+"')");
+      if(est==='nova'&&(puede&&editable||esMia&&it.noVa.porPersona&&!cerrada)) h+=cronoBtn('Vuelve',"cronoEnsAccionVuelve('"+eid+"','"+aid+"')");
+    } else if(esMia&&!cerrada&&est==='pendiente') h+=cronoBtn('✅ Acepto',"cronoAccionAceptar('"+aid+"','persona')",'background:#16A34A;color:#fff;border-color:#16A34A');
+  }
+  return h+'</div></div>';
+}
+
+// ── Acciones de la pantalla ──
+function cronoEnsDe(id){ return cronoUI.acts[id]||cronoActActual(id); }
+async function cronoEnsAccionAceptar(ensId, asigId, por){
+  var e=cronoActActual(ensId), it=cronoEnsBuscarConvocado(e, asigId); if(!it) return;
+  if(por==='lider'&&!cronoPuedeArmarEnsayos()){ alert('No tenés permiso.'); return; }
+  if(por==='persona'&&!cronoMismoId(it.a.personaId, cronoMiMemberId())){ alert('Esta tarea no está asignada a vos.'); return; }
+  if(cronoEnsEstado(e, it)!=='pendiente'){ alert('Ya no está pendiente de aceptar.'); cronoRefrescar(); return; }
+  var cer=por==='lider'?await cronoChequearCierre(e):(cronoActCerrada(e.fecha)?null:{motivo:''});
+  if(!cer){ if(por==='persona') alert('Este ensayo ya está cerrado.'); return; }
+  return cronoEjecutar(function(){ return cronoAceptar(e, it.a, por, cer); }, '✅ Aceptado');
+}
+function cronoEnsAbrirNoVa(ensId, asigId){
+  var e=cronoActActual(ensId), it=cronoEnsBuscarConvocado(e, asigId); if(!it) return;
+  var esMia=cronoMismoId(it.a.personaId, cronoMiMemberId()), puede=cronoPuedeArmarEnsayos();
+  if(!puede&&!esMia){ alert('No tenés permiso.'); return; }
+  var b='<div style="font-size:12.5px;color:#6B7280;margin-bottom:8px">'+cronoEnsTitulo(e)+' · '+cronoEsc(celebFechaTxt(e.fecha))+' · '+cronoEsc(cronoNombreAsig(it.a))+'</div>'
+    +'<div style="font-size:13px;margin-bottom:6px">'+(esMia&&!puede?'Avisás que no podés ir a este ensayo.':'No va a este ensayo.')+' Sigue asignado en la actividad.</div>'
+    +'<label style="font-size:13px;font-weight:600">Motivo (opcional)</label><textarea id="crono-nova-motivo" style="width:100%;box-sizing:border-box;padding:8px;border:1.5px solid #E5E7EB;border-radius:8px;min-height:60px;margin-top:4px"></textarea>'
+    +'<div style="display:flex;justify-content:flex-end;gap:8px;margin-top:10px">'+cronoBtn('Cancelar','cronoCerrarModal()')
+    +'<button class="btn btn-sm btn-primary" onclick="cronoEnsAccionNoVa(\''+cronoEsc(ensId)+'\',\''+cronoEsc(asigId)+'\')">Guardar</button></div>';
+  cronoModal(esMia&&!puede?'No puedo ir al ensayo':'No va al ensayo', b);
+}
+async function cronoEnsAccionNoVa(ensId, asigId){
+  var e=cronoActActual(ensId), it=cronoEnsBuscarConvocado(e, asigId); if(!it) return;
+  var motivo=String((document.getElementById('crono-nova-motivo')||{}).value||'').trim();
+  var esMia=cronoMismoId(it.a.personaId, cronoMiMemberId()), puede=cronoPuedeArmarEnsayos();
+  if(it.noVa){ alert('Ya está marcado que no va.'); cronoCerrarModal(); cronoRefrescar(); return; }
+  var cer=puede?await cronoChequearCierre(e):(cronoActCerrada(e.fecha)?null:{motivo:''});
+  if(!cer){ if(!puede) alert('Este ensayo ya está cerrado.'); return; }
+  return cronoEjecutar(function(){ return cronoEnsMarcarNoVa(e, it.a, motivo, esMia&&!puede, cer); }, '✅ Guardado');
+}
+async function cronoEnsAccionVuelve(ensId, asigId){
+  var e=cronoActActual(ensId), it=cronoEnsBuscarConvocado(e, asigId); if(!it||!it.noVa) return;
+  var puede=cronoPuedeArmarEnsayos(), esMia=cronoMismoId(it.a.personaId, cronoMiMemberId());
+  if(!puede&&!(esMia&&it.noVa.porPersona)){ alert('No tenés permiso.'); return; }
+  var cer=puede?await cronoChequearCierre(e):(cronoActCerrada(e.fecha)?null:{motivo:''}); if(!cer) return;
+  return cronoEjecutar(function(){ return cronoEnsVuelve(e, it.noVa, cer); }, '✅ Vuelve al ensayo');
+}
+// Sumar a alguien solo al ensayo: primero la tarea, después la misma ventana de Asignar
+function cronoEnsAbrirSumar(ensId){
+  var e=cronoActActual(ensId);
+  if(!cronoPuedeArmarEnsayos()){ alert('No tenés permiso.'); return; }
+  var ts=cronoTareasOrdenadas().filter(function(p){ return cronoTareaEsAdoracion(p)&&p.activo!==false; });
+  var b='<div style="font-size:12.5px;color:#6B7280;margin-bottom:8px">'+cronoEnsTitulo(e)+' · '+cronoEsc(celebFechaTxt(e.fecha))+'</div>'
+    +'<div style="font-size:13px;font-weight:600;margin-bottom:6px">¿En qué tarea?</div>'
+    +(ts.length?ts.map(function(p){ return '<button class="btn btn-sm" style="margin:2px" onclick="cronoAbrirAsignar(\''+cronoEsc(ensId)+'\',\''+cronoEsc(p.id)+'\')">'+cronoEsc(p.nombre)+'</button>'; }).join(''):'<div style="font-size:12.5px;color:#9CA3AF">No hay tareas de Adoración en el catálogo.</div>');
+  cronoModal('Sumar solo al ensayo', b);
+}
+function cronoEnsFormHtml(d, conActividad){
+  var hoy=cronoHoyBA(), h90=parseLocalDate(hoy); h90.setDate(h90.getDate()+90);
+  var h='<div style="display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:8px">'
+    +'<label style="font-size:12.5px;font-weight:600">Fecha<input type="date" id="crono-ens-fecha" value="'+cronoEsc(d.fecha||'')+'" style="width:100%;box-sizing:border-box;padding:7px;border:1.5px solid #E5E7EB;border-radius:8px"></label>'
+    +'<label style="font-size:12.5px;font-weight:600">Hora<input type="time" id="crono-ens-hora" value="'+cronoEsc(d.horario||'')+'" style="width:100%;box-sizing:border-box;padding:7px;border:1.5px solid #E5E7EB;border-radius:8px"></label></div>'
+    +'<label style="font-size:12.5px;font-weight:600;display:block;margin-top:8px">Lugar<input id="crono-ens-lugar" value="'+cronoEsc(d.lugar||'')+'" style="width:100%;box-sizing:border-box;padding:7px;border:1.5px solid #E5E7EB;border-radius:8px"></label>';
+  if(conActividad!==null){
+    h+='<label style="font-size:12.5px;font-weight:600;display:block;margin-top:8px">Nombre (opcional)<input id="crono-ens-nombre" value="'+cronoEsc(d.nombre||'')+'" placeholder="Ej: Ensayo de voces" style="width:100%;box-sizing:border-box;padding:7px;border:1.5px solid #E5E7EB;border-radius:8px"></label>';
+    if(conActividad){
+      var acts=cronoFechasActividades(hoy, dateToStr(h90)).filter(function(a){ return !a.cancelado; });
+      h+='<label style="font-size:12.5px;font-weight:600;display:block;margin-top:8px">¿Qué actividad prepara? (obligatorio)<select id="crono-ens-act" style="width:100%;box-sizing:border-box;padding:7px;border:1.5px solid #E5E7EB;border-radius:8px"><option value="">(elegí la actividad)</option>'
+        +acts.map(function(a){ return '<option value="'+cronoEsc(a.actId)+'">'+cronoEsc((a.tipo==='celebracion'?'⛪ ':'📅 ')+celebFechaTxt(a.fecha)+(a.horario?' · '+a.horario:'')+' · '+a.nombre)+'</option>'; }).join('')+'</select></label>'
+        +'<div style="font-size:11.5px;color:#6B7280;margin-top:2px">Solo las actividades de 1. Involucrados (las marcadas en Alta de Eventos).</div>';
+    }
+    h+='<label style="font-size:13px;display:flex;gap:6px;align-items:center;margin-top:8px"><input type="checkbox" id="crono-ens-agenda"'+(d.enAgenda===false?'':' checked')+'> Mostrar en la Agenda</label>';
+  }
+  if(conActividad) h+='<label style="font-size:12.5px;font-weight:600;display:block;margin-top:8px">Nota (opcional)<textarea id="crono-ens-nota" style="width:100%;box-sizing:border-box;padding:7px;border:1.5px solid #E5E7EB;border-radius:8px;min-height:50px"></textarea></label>';
+  return h+'<div id="crono-ens-err" style="display:none;font-size:12.5px;color:#DC2626;margin-top:6px"></div>';
+}
+function cronoEnsLeerForm(){
+  function v(id){ var x=document.getElementById(id); return x?String(x.value||'').trim():''; }
+  var ag=document.getElementById('crono-ens-agenda');
+  return {fecha:v('crono-ens-fecha'), horario:v('crono-ens-hora'), lugar:v('crono-ens-lugar'), nombre:v('crono-ens-nombre'),
+    preparaActId:v('crono-ens-act'), nota:v('crono-ens-nota'), enAgenda:ag?!!ag.checked:true};
+}
+function cronoEnsErrForm(msg){ var e=document.getElementById('crono-ens-err'); if(e){ e.textContent=msg; e.style.display='block'; } }
+function cronoEnsAbrirExtra(){
+  if(!cronoPuedeArmarEnsayos()){ alert('No tenés permiso para armar ensayos.'); return; }
+  var b=cronoEnsFormHtml({enAgenda:true}, true)
+    +'<div style="display:flex;justify-content:flex-end;gap:8px;margin-top:10px">'+cronoBtn('Cancelar','cronoCerrarModal()')
+    +'<button class="btn btn-sm btn-primary" onclick="cronoEnsGuardarExtraUI()">💾 Guardar</button></div>';
+  cronoModal('🎸 Ensayo extra', b);
+}
+function cronoEnsGuardarExtraUI(){
+  var d=cronoEnsLeerForm();
+  if(!d.preparaActId) return cronoEnsErrForm('Elegí la actividad que prepara.');
+  if(!d.fecha||!/^\d{2}:\d{2}$/.test(d.horario)) return cronoEnsErrForm('Completá la fecha y la hora.');
+  if(d.fecha<cronoHoyBA()) return cronoEnsErrForm('La fecha ya pasó.');
+  return cronoEjecutar(function(){ return cronoEnsCrearExtra(d); }, '✅ Ensayo creado');
+}
+async function cronoEnsAbrirMover(ensId){
+  var e=cronoActActual(ensId);
+  if(!cronoPuedeArmarEnsayos()){ alert('No tenés permiso.'); return; }
+  var cer=await cronoChequearCierre(e); if(!cer) return;
+  _cronoEnsCer=cer;
+  var b=(e.habitual?'<div style="font-size:12.5px;color:#6B7280;margin-bottom:8px">Solo este ensayo. Los demás siguen el habitual.</div>':'')
+    +cronoEnsFormHtml(e, e.habitual?null:false)
+    +'<div style="display:flex;justify-content:flex-end;gap:8px;margin-top:10px">'+cronoBtn('Cancelar','cronoCerrarModal()')
+    +'<button class="btn btn-sm btn-primary" onclick="cronoEnsGuardarMoverUI(\''+cronoEsc(ensId)+'\')">💾 Guardar</button></div>';
+  cronoModal(e.habitual?'✏️ Mover este ensayo':'✏️ Editar ensayo extra', b);
+}
+var _cronoEnsCer=null;
+function cronoEnsGuardarMoverUI(ensId){
+  var e=cronoActActual(ensId), d=cronoEnsLeerForm(), cer=_cronoEnsCer||{motivo:''};
+  if(!d.fecha||!/^\d{2}:\d{2}$/.test(d.horario)) return cronoEnsErrForm('Completá la fecha y la hora.');
+  if(d.fecha<cronoHoyBA()&&!cronoPuedeEditarCerrada()) return cronoEnsErrForm('La fecha ya pasó.');
+  return cronoEjecutar(function(){ return e.habitual?cronoEnsMover(e, d, cer):cronoEnsEditarExtra(e, d, cer); }, '✅ Ensayo guardado');
+}
+async function cronoEnsAbrirNota(ensId){
+  var e=cronoActActual(ensId);
+  if(!cronoPuedeArmarEnsayos()){ alert('No tenés permiso.'); return; }
+  var cer=await cronoChequearCierre(e); if(!cer) return;
+  _cronoEnsCer=cer;
+  var b='<textarea id="crono-ens-nota" style="width:100%;box-sizing:border-box;padding:8px;border:1.5px solid #E5E7EB;border-radius:8px;min-height:70px">'+cronoEsc(e.nota||'')+'</textarea>'
+    +'<div style="display:flex;justify-content:flex-end;gap:8px;margin-top:10px">'+cronoBtn('Cancelar','cronoCerrarModal()')
+    +'<button class="btn btn-sm btn-primary" onclick="cronoEnsGuardarNotaUI(\''+cronoEsc(ensId)+'\')">💾 Guardar</button></div>';
+  cronoModal('📝 Nota del ensayo', b);
+}
+function cronoEnsGuardarNotaUI(ensId){
+  var e=cronoActActual(ensId), n=String((document.getElementById('crono-ens-nota')||{}).value||'');
+  return cronoEjecutar(function(){ return cronoEnsGuardarNota(e, n, _cronoEnsCer||{motivo:''}); }, '✅ Nota guardada');
+}
+async function cronoEnsAccion(ensId, que){
+  var e=cronoActActual(ensId);
+  if(!cronoPuedeArmarEnsayos()){ alert('No tenés permiso.'); return; }
+  if(que==='cancelar'){
+    var cer=await cronoChequearCierre(e); if(!cer) return;
+    var m=await saPedirMotivo('Cancelar este ensayo','Escribí el motivo (se ve en el ensayo y en Mis tareas).',COMENT_MIN);
+    if(m===null) return;
+    return cronoEjecutar(function(){ return cronoEnsCancelar(e, m, cer); }, '✅ Ensayo cancelado');
+  }
+  if(que==='reactivar'){ var c2=await cronoChequearCierre(e); if(!c2) return; return cronoEjecutar(function(){ return cronoEnsReactivar(e, c2); }, '✅ Ensayo reactivado'); }
+  if(que==='habitual'){
+    if(!confirm('¿Volver este ensayo al día y hora habituales?')) return;
+    var c3=await cronoChequearCierre(e); if(!c3) return;
+    return cronoEjecutar(function(){ return cronoEnsVolverHabitual(e, c3); }, '✅ Volvió al habitual');
+  }
+  if(que==='eliminar'){
+    if(!confirm('¿Eliminar este ensayo extra? Lo que se cargó queda en el historial.')) return;
+    var c4=await cronoChequearCierre(e); if(!c4) return;
+    await cronoEjecutar(function(){ return cronoEnsEliminarExtra(e, c4); }, '✅ Ensayo eliminado');
+    cronoUI.pantalla='ensayos'; cronoRefrescar();
+  }
+}
+// WhatsApp del ensayo: convocados (sin los que no van), sumados, canciones y nota
+function cronoEnsTextoWA(e){
+  var l=['*🎸 '+(e.habitual?'Ensayo':(e.nombre||'Ensayo extra'))+' · '+celebFechaTxt(e.fecha)+(e.horario?' · '+e.horario:'')+'*'];
+  if(e.lugar) l.push('📍 '+e.lugar);
+  l.push('Prepara: '+cronoEnsPreparaTxt(e));
+  if(e.cancelado){ l.push('❌ Cancelado: '+(e.cancelado.motivo||'')); return l.join('\n'); }
+  var c=cronoEnsConvocados(e), por={};
+  c.convocados.concat(c.propias).forEach(function(it){ if(it.noVa) return; var k=it.p.nombre; (por[k]=por[k]||[]).push(cronoNombreAsig(it.a)); });
+  Object.keys(por).forEach(function(k){ l.push('• '+k+': '+por[k].join(', ')); });
+  var cs=cronoEnsCancionesItems(e);
+  if(cs.length){ l.push('', '*Canciones*'); cs.forEach(function(x,k){ l.push((k+1)+'. '+x.c.titulo+(x.it.tono?' ('+cronoTonoTxt(x.it.tono)+')':'')+(x.c.youtube?' '+x.c.youtube:'')); }); }
+  if(e.nota) l.push('', '📝 '+e.nota);
+  return l.join('\n');
+}
+function cronoEnsCompartirWA(ensId){ window.open('https://wa.me/?text='+encodeURIComponent(cronoEnsTextoWA(cronoActActual(ensId))),'_blank'); }
+// Para la Agenda (solo para ver): ensayos con "Mostrar en la Agenda", con el módulo activo
+function cronoEnsayosAgenda(desde, hasta){
+  try{
+    if(typeof S==='undefined'||!S||!cronoModuloActivo()) return [];
+    if(!S.crono) cronoCargarLS();
+    return cronoFechasEnsayos(desde, hasta).filter(function(e){ return e.enAgenda; }).map(function(e){
+      var p=e.prepara||{};
+      return {esEnsayoCrono:true, ensId:e.actId, fechaOcurrencia:e.fecha, hora:e.horario, lugar:e.lugar||'', tipoActividad:'habitual',
+        titulo:'Ensayo'+(e.habitual?'':' · '+(e.nombre||'extra'))+(p.nombre?' — '+p.nombre:''), cancelado:e.cancelado||null,
+        prepara:cronoEnsPreparaTxt(e)};
+    });
+  }catch(x){ console.warn('cronoEnsayosAgenda', x); return []; }
+}
+window.cronoEnsayosAgenda=cronoEnsayosAgenda;
 
 // ── 🎵 Canciones (Cancionero) ──
 function cronoRenderCanciones(){

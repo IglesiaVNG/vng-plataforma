@@ -1052,7 +1052,7 @@ console.log('Firebase: initialized OK');
 // IMPORTANTE: cambiar este valor cada vez que se publique una versión nueva del archivo
 // (alcanza con la fecha; si se publica más de una vez el mismo día, agregar una letra/número).
 // Sin este cambio, la app no se da cuenta de que hay una versión más nueva dando vueltas.
-const APP_VERSION = '2026-08-24-zzzzzz2';
+const APP_VERSION = '2026-08-24-zzzzzz3';
 window._vngUpdating = false;
 async function fbCheckVersion(){
   try{
@@ -25582,7 +25582,23 @@ function cronoRender(){
   if(cronoUI.pantalla==='ensayo_act') return cronoRenderEnsayoAct();
   return cronoRenderInvolucrados();
 }
-function cronoIr(pantalla){ cronoUI.pantalla=pantalla; cronoRender(); }
+function cronoIr(pantalla){
+  // zzzzzz3: salir del Alta de Eventos (Volver, Cancelar o una pestaña) con cambios sin guardar → avisar
+  if(cronoUI.pantalla==='alta'&&pantalla!=='alta'&&cronoUI.alta){
+    if(cronoAltaHayCambios()&&!confirm('Tenés cambios sin guardar en Alta de Eventos (por ejemplo, el ensayo). Si salís, se pierden.\n\n¿Salir sin guardar?')) return;
+    cronoUI.alta=null;
+  }
+  cronoUI.pantalla=pantalla; cronoRender();
+}
+// ¿El borrador del Alta de Eventos difiere de lo guardado?
+function cronoAltaHayCambios(){
+  try{
+    if(!cronoUI.alta) return false;
+    var v=cronoAltaValor(), c=cronoConfig();
+    var mismo=function(a,b){ return (a||[]).map(String).sort().join()===(b||[]).map(String).sort().join(); };
+    return !mismo(v.cel,c.eventosCelebracion)||!mismo(v.otros,c.eventosActividad)||JSON.stringify(v.ens)!==JSON.stringify(c.ensayosHabituales||{});
+  }catch(e){ return true; }
+}
 function cronoSetVista(v){ cronoUI.vista=v; cronoUI.offset=0; cronoRender(); }
 function cronoMover(d){ cronoUI.offset+=d; cronoRender(); }
 function cronoBtn(txt, onclick, estilo){ return '<button class="btn btn-sm" style="'+(estilo||'')+'" onclick="'+onclick+'">'+txt+'</button>'; }

@@ -1,6 +1,7 @@
-# Tests de la App Ministerial (todas las suites, al día con zzzzzz3)
+# Tests de la App Ministerial (todas las suites, al día con zzzzzz4)
 
-Probado el 14/12/26 contra 2026-08-24-zzzzzz3: **1.166 OK, 0 fallas** (aviso al salir del Alta sin guardar + flujo completo Guardar → Ensayos).
+Probado el 14/12/26 contra 2026-08-24-zzzzzz4: **1.261 OK, 0 fallas** (1.166 + 95 de Cronograma 3.1: lo pastoral en el recuadro "Solo el encuentro").
+Antes: contra zzzzzz3, 1.166 OK (aviso al salir del Alta sin guardar + flujo completo Guardar → Ensayos).
 Antes: contra zzzzzz2, 1.162 OK (3. Ensayos por actividad; "Lo armo cada vez").
 Antes: contra 2026-08-24-zzzzzz1, 1.156 OK (Alta de Eventos en una línea por evento + control de textos sobre la foto).
 Antes: contra 2026-08-24-zzzzzz, 1.138 OK (Alta de Eventos rediseñada; zzzzzz va después de zzzzz9).
@@ -16,6 +17,11 @@ Antes: contra 2026-08-24-zzzzz8, 1.024 OK (949 de zzzzz7 + 75 nuevos).
 | tests_zzzzz7 | crono_11 98, smoke_crono_11 33, disc_fix 10, agenda_mover 49 |
 | tests_zzzzz8 | orden_12 46, smoke_orden_12 29 |
 | tests_zzzzz9 | ensayos_13 73, smoke_ensayos_13 54 (zzzzzz3: aviso sin guardar y flujo Guardar → Ensayos), smoke_foto_textos 15 |
+| tests_zzzzzz4 | pastoral_31 47, smoke_agenda_31 48 |
+
+Ajustes en zzzzzz4:
+- test_agenda_mover (tests_zzzzz7): "Editar usa la fecha de la serie" acepta 2 o más botones (se suma el ✏️ pastoral en las dos listas).
+- correr_todos.sh suma tests_zzzzzz4.
 
 Ajustes en zzzzzz1:
 - smoke_foto_textos (nuevo): recorre las pantallas del Cronograma y falla si un texto queda sobre la foto de fondo sin estar en blanco.

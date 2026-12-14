@@ -11,7 +11,7 @@ const R=(d,code)=>vm.runInContext(code,d);
   // ── Estructura ──
   t('formulario: recuadro "Solo este encuentro" con Día, Hora y Lugar',/id="agenda-f-override-fecha"/.test(html)&&/agendaHoraSelectHtml\('agenda-f-override-hora'\)/.test(html)&&/id="agenda-f-override-lugar"/.test(html));
   t('formulario: el recuadro va arriba, antes del Título de la serie',html.indexOf('id="agenda-f-override-wrap"')<html.indexOf('id="agenda-f-titulo"')&&/🔁 Toda la serie/.test(html));
-  t('Editar / Eliminar de un encuentro usan la fecha de la serie',(html.match(/agendaAbrirForm\('\+o\.id\+',null,\\''\+\(o\.fechaSerie\|\|o\.fechaOcurrencia\)/g)||[]).length===2&&(html.match(/agendaEliminarEvento\('\+o\.id\+',\\'' ?\+ ?\(o\.fechaSerie\|\|o\.fechaOcurrencia\)/g)||[]).length===2);
+  t('Editar / Eliminar de un encuentro usan la fecha de la serie',(html.match(/agendaAbrirForm\('\+o\.id\+',null,\\''\+\(o\.fechaSerie\|\|o\.fechaOcurrencia\)/g)||[]).length>=2&&(html.match(/agendaEliminarEvento\('\+o\.id\+',\\'' ?\+ ?\(o\.fechaSerie\|\|o\.fechaOcurrencia\)/g)||[]).length===2);
   t('marca "Solo este encuentro" en los dos listados',(html.match(/✏️ Solo este encuentro'\+\(o\.movidoDesde/g)||[]).length===2);
   t('se valida antes de cambiar nada',html.indexOf('var ovMov=esOverrideDeFecha?agendaLeerMovimiento(')<html.indexOf('var data={titulo,'));
 

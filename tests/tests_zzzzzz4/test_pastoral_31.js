@@ -160,7 +160,7 @@ const ACT='cel_2026-12-20_1000';
   const ia=mt.find(x=>x.a&&x.a.puestoId==='cp_especiales');
   t('se muestra con el título del especial',R(M,"cronoTareaTxtAsig("+JSON.stringify(ia.a)+",cronoTarea('cp_especiales'))")==='Especial: Santa Cena');
   t('tareas pastorales reconocidas (sin "Pedir un cambio")',R(M,"cronoTareaEsPastoral(cronoTarea('cp_mensaje'))&&cronoTareaEsPastoral(cronoTarea('cp_especiales'))&&!cronoTareaEsPastoral(cronoTarea('cp_voces'))"));
-  t('render: el botón Pedir un cambio no se ofrece en tareas pastorales',/!cronoTareaEsPastoral\(p\)\) h\+=cronoBtn\('🔁 Pedir un cambio'/.test(html));
+  t('render: el botón Pedir un cambio no se ofrece en tareas pastorales',/!(cronoTareaEsPastoral|cronoTareaSinAceptacion)\(p\)\) h\+=cronoBtn\('🔁 Pedir un cambio'/.test(html));
 
   // ── Agenda: Propósito y Responsables de este encuentro ──
   R(SA,"S.eventos[0].ministerioId=3; S.eventos[0].responsablesIds=[70,71]; S.eventos[0].overrides={'2027-01-03':{ministerioId:4,responsablesIds:[1]}}");

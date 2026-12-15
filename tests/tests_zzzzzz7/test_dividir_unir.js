@@ -73,6 +73,6 @@ const guardar=async(d,st)=>{ vm.runInContext('var _st='+JSON.stringify(st),d); r
   t('botón ✂️ en las canciones (desde la 2ª) y 🔗 Unir',/k>0\?cronoBtn\('✂️',"cronoAccionDividir\(/.test(html)&&/cronoBtn\('🔗 Unir',"cronoAccionUnir\(/.test(html));
   t('recuadro: campo "Cuándo / pedido para Adoración"',/id="ap-esp-i'\+i\+'"/.test(html)&&/Cuándo \/ pedido para Adoración/.test(html));
   t('Orden: línea "📝 Pedido de Pastoral"',/📝 Pedido de Pastoral: /.test(html));
-  t('APP_VERSION zzzzzz7',/APP_VERSION = '2026-08-24-zzzzzz7'/.test(html));
+  t('APP_VERSION zzzzzz7 o posterior',((html.match(/APP_VERSION = '([^']+)'/)||[])[1]||'')>='2026-08-24-zzzzzz7');
   console.log((fail?'❌':'✅')+' test_dividir_unir: '+ok+' OK · '+fail+' fallas'); process.exit(fail?1:0);
 })().catch(e=>{ console.error(e); process.exit(1); });

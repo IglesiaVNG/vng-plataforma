@@ -30,7 +30,7 @@ const ACT='cel_2026-12-20_1000';
   const mt=R(P,'cronoMisTareasDatos()').filter(x=>x.tipo==='asig');
   t('Mis tareas: el Mensaje de Charly aparece',mt.length===1&&mt[0].a.puestoId==='cp_mensaje');
   t('Mis tareas: Acepto solo para pendientes y sin "Pedir un cambio" en pastorales',
-    /if\(!cerr&&est==='pendiente'\) h\+=cronoBtn\('✅ Acepto'/.test(html)&&/!cronoTareaEsPastoral\(p\)\) h\+=cronoBtn\('🔁 Pedir un cambio'/.test(html));
+    /if\(!cerr&&est==='pendiente'\) h\+=cronoBtn\('✅ Acepto'/.test(html)&&/!(cronoTareaEsPastoral|cronoTareaSinAceptacion)\(p\)\) h\+=cronoBtn\('🔁 Pedir un cambio'/.test(html));
   t('Adoración no cambia: una tarea de Voces sigue pendiente',R(SA,"cronoEstadoAsig({id:'x1',actId:'"+ACT+"',puestoId:'cp_voces',personaId:1,vigente:true})")==='pendiente');
   // 2) Orden: el Mensaje en la lista
   const act=R(SA,"cronoFechasCelebraciones('2026-12-20','2026-12-20')[0]");

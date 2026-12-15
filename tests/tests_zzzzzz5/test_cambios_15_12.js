@@ -35,7 +35,14 @@ const ACT='cel_2026-12-20_1000';
   // 2) Orden: el Mensaje en la lista
   const act=R(SA,"cronoFechasCelebraciones('2026-12-20','2026-12-20')[0]");
   t('el Orden lee el Mensaje del recuadro (misma actividad)',act.actId===ACT&&R(SA,'cronoMensajeTxt('+JSON.stringify(act)+')')==='“Hijo Vuelve a Casa” · P70 Ap');
-  t('la lista de 2. Orden muestra el Mensaje en su momento',/var mt=\(m\.esMensaje\|\|normName\(m\.nombre\)==='mensaje'\)\?cronoMensajeTxt\(act\):'';\n      return '<div style="font-size:12\.5px;padding:2px 0"><b>'[^\n]*\n\s*\+\(mt\?' <span style="color:#6B7280">— '\+cronoEsc\(mt\)/.test(html));
+  t('la lista de 2. Orden muestra lo pastoral en su momento',/var mt=cronoMomentoPastoralTxt\(act, m\);\n      return '<div style="font-size:12\.5px;padding:2px 0"><b>'[^\n]*\n\s*\+\(mt\?' <span style="color:#6B7280">— '\+cronoEsc\(mt\)/.test(html));
+  // Anuncios en el Orden (pedido del 15/12, 11:17)
+  t('momento "Anuncios y Ofrendas": muestra quién da los Anuncios',R(SA,"cronoMomentoPastoralTxt("+JSON.stringify(act)+",{nombre:'Anuncios y Ofrendas'})")==='P56 Ap'&&R(SA,"cronoMomentoIcono({nombre:'Anuncios y Ofrendas'})")==='📢');
+  t('momento marcado "Son los Anuncios" con otro nombre',R(SA,"cronoMomentoPastoralTxt("+JSON.stringify(act)+",{nombre:'Avisos',esAnuncios:true})")==='P56 Ap');
+  t('el Mensaje sigue igual',R(SA,"cronoMomentoPastoralTxt("+JSON.stringify(act)+",{nombre:'Mensaje'})")==='“Hijo Vuelve a Casa” · P70 Ap'&&R(SA,"cronoMomentoIcono({nombre:'Mensaje'})")==='💬');
+  t('otro momento: nada',R(SA,"cronoMomentoPastoralTxt("+JSON.stringify(act)+",{nombre:'Bienvenida'})")==='');
+  t('editor, Vista músicos y WhatsApp usan lo mismo',(html.match(/cronoMomentoPastoralTxt\(act, m\)/g)||[]).length>=4);
+  t('formulario del momento: casilla "Son los Anuncios" y se guarda',/id="crono-m-anuncios"/.test(html)&&/esAnuncios:!!datos\.esAnuncios/.test(html));
   // 3) Cerrado: solo Super Admin
   const C=dispositivo('C',{id:9,name:'Coordinador',memberId:80},{perms:{crono_editar_cerrada:'ejecuta',crono_asignar_pastoral:'ejecuta'}}); conPast(C);
   t('cronoPuedeEditarCerrada: Super Admin sí; el casillero ya no alcanza',R(SA,'cronoPuedeEditarCerrada()')===true&&R(C,'cronoPuedeEditarCerrada()')===false);
@@ -54,10 +61,11 @@ const ACT='cel_2026-12-20_1000';
   t('Super Admin: no se bloquea',R(SA,"agendaBloqueoPasado(S.eventos[0],'2026-12-20')")===false&&!SA._alertas.length);
   const D=dispositivo('D',{id:10,name:'Pastor',memberId:72},{perms:{agenda_crear:'ejecuta',crono_asignar_pastoral:'ejecuta'}});
   R(D,"S.eventos[0].overrides={}");
-  t('otro usuario en un encuentro pasado: bloquea y avisa',R(D,"agendaBloqueoPasado(S.eventos[0],'2026-12-20')")===true&&/solo el Super Admin/.test(D._alertas[0]||''));
+  t('otro usuario en un encuentro pasado: bloquea y avisa "Evento Finalizado. Comunicarse con el Administrador"',R(D,"agendaBloqueoPasado(S.eventos[0],'2026-12-20')")===true&&D._alertas[0]==='Evento Finalizado. Comunicarse con el Administrador');
   t('otro usuario en un encuentro futuro: no bloquea',R(D,"agendaBloqueoPasado(S.eventos[0],'2026-12-27')")===false);
-  ['agendaAbrirForm','agendaCancelarEncuentro','agendaReactivarEncuentro','agendaEliminarEvento'].forEach(function(f){
-    const i=html.indexOf(f==='agendaAbrirForm'?'function agendaAbrirForm(':'async function '+f+'(');
+  t('agendaAbrirForm: el encuentro finalizado se abre en solo consulta',/agendaSoloConsulta=!!\(evPre&&!isSuperAdmin\(\)&&agendaEncuentroPasado\(evPre, fechaOcurrencia\)\)/.test(html));
+  ['agendaCancelarEncuentro','agendaReactivarEncuentro','agendaEliminarEvento'].forEach(function(f){
+    const i=html.indexOf('async function '+f+'(');
     t(f+' controla el encuentro pasado',i>0&&/agendaBloqueoPasado\(/.test(html.slice(i,i+900)));
   });
   console.log((fail?'❌':'✅')+' test_cambios_15_12: '+ok+' OK · '+fail+' fallas');

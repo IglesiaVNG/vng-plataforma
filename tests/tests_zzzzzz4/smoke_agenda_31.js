@@ -12,7 +12,7 @@ const AGENDA_FN=['buildAgendaHTML','agendaHoraSelectHtml','agendaAbrirForm','age
   'agendaTogglePeriodo','agendaRenderResponsableChip','agendaRenderMensajeChip','agendaRenderPersonaChip','agendaToggleRecordatorio','agendaToggleRecurrencia',
   'agendaEstaPausado','agendaFormHabilitar','agendaPasCerrar','agendaPasAbrir','agendaPasCambio','agendaPasNombre','agendaPasChip','agendaPasBuscador','agendaPasLista',
   'agendaPasBuscar','agendaPasElegirEl','agendaPasElegir','agendaPasQuitar','agendaPasExterno','agendaPasAgregarExterno','agendaPasEspAgregar','agendaPasEspQuitar',
-  'agendaPasEspTitulo','agendaPasTitulo','agendaPasPastores','agendaPasRender','agendaOvRespRender','agendaPasGuardarSolo','agendaGetOcurrencias','agendaFechaEnPausa',
+  'agendaPasEspTitulo','agendaPasTitulo','agendaPasPastores','agendaPasRender','agendaOvRespRender','agendaPasGuardarSolo','agendaAvisoConsulta','agendaGuardarEvento','agendaGetOcurrencias','agendaFechaEnPausa',
   'agendaNesimoDiaSemanaDelMes','agendaOverrideTieneCambios','agendaPausaAbierta','parseLocalDate','dateToStr','fmtAA','fmt','celebFechaTxt','normName','fullName','listName'];
 function opcional(n){ try{ return extraer([n]); }catch(e){ return ''; } }
 function armar(op){
@@ -140,6 +140,27 @@ w=armar({superAdmin:true,usuario:{id:1,name:'Marito',memberId:55}});
 w.eval("S.eventos[0].overrides['2026-12-27']={cancelado:{motivo:'Retiro de la iglesia',por:'X',ts:1}}");
 w.eval("agendaAbrirForm(501,null,'2026-12-27')");
 t('encuentro cancelado: lo pastoral no se cambia',/Encuentro cancelado/.test(g(w,'agenda-f-pas-wrap').textContent)&&!g(w,'ap-titulo'));
+
+// ── zzzzzz5: encuentro finalizado = solo consulta (salvo Super Admin) ──
+{
+  const wp=armar({perms:{agenda_crear:'ejecuta',crono_asignar_pastoral:'ejecuta'},usuario:{id:8,name:'Pastor',memberId:70}});
+  wp.eval("cronoHoyBA=function(){ return '2026-12-21'; }");
+  wp.eval("agendaAbrirForm(501,null,'2026-12-20')");
+  const gp=id=>wp.document.getElementById(id);
+  t('finalizado: se abre para consultar',gp('agenda-form-overlay').style.display==='flex'&&wp.eval('agendaSoloConsulta')===true);
+  t('finalizado: aviso "Evento Finalizado. Comunicarse con el Administrador"',/Evento Finalizado\. Comunicarse con el Administrador/.test((gp('agenda-f-aviso-consulta')||{}).textContent||''));
+  t('finalizado: todo bloqueado, también lo pastoral',gp('agenda-f-titulo').disabled&&gp('agenda-f-override-titulo').disabled&&!gp('ap-titulo')&&/solo consulta/.test(gp('agenda-f-pas-wrap').textContent));
+  t('finalizado: sin botón Guardar',[...wp.document.querySelectorAll('[onclick*="agendaGuardarEvento"]')].every(b=>b.style.display==='none'));
+  let al=[]; wp.alert=m=>al.push(m);
+  wp.eval('agendaGuardarEvento()');
+  t('finalizado: guardar no hace nada y avisa',al[0]==='Evento Finalizado. Comunicarse con el Administrador');
+  wp.eval('agendaCloseForm()'); wp.eval("agendaAbrirForm(501,null,'2026-12-27')");
+  t('el próximo encuentro vuelve a ser editable (sin aviso, con Guardar)',!wp.eval('agendaSoloConsulta')&&!gp('agenda-f-aviso-consulta')&&!gp('agenda-f-titulo').disabled&&!!gp('ap-titulo')
+    &&[...wp.document.querySelectorAll('[onclick*="agendaGuardarEvento"]')].every(b=>b.style.display!=='none'));
+  const ws=armar({superAdmin:true,usuario:{id:1,name:'Marito',memberId:55}});
+  ws.eval("cronoHoyBA=function(){ return '2026-12-21'; }"); ws.eval("agendaAbrirForm(501,null,'2026-12-20')");
+  t('Super Admin: el finalizado se edita',!ws.eval('agendaSoloConsulta')&&!ws.document.getElementById('agenda-f-titulo').disabled&&!!ws.document.getElementById('ap-titulo'));
+}
 
 // ── Textos sobre la foto: el recuadro y lo pastoral van en tarjetas (fondo amarillo / blanco) ──
 t('lo pastoral va dentro de una tarjeta blanca',/background:#fff;border:1\.5px solid #C4B5FD/.test(html));

@@ -1,6 +1,7 @@
-# Tests de la App Ministerial (todas las suites, al día con zzzzzz5)
+# Tests de la App Ministerial (todas las suites, al día con zzzzzz6)
 
-Probado el 15/12/26 contra 2026-08-24-zzzzzz5: **1.303 OK, 0 fallas** (+21 Usuarios: ✏️ que no respondía y buscador; +21 pedidos del 15/12: lo pastoral sin aceptación, Mensaje en el Orden, pasado = solo Super Admin).
+Probado el 15/12/26 contra 2026-08-24-zzzzzz6: **1.316 OK, 0 fallas** (evento finalizado = solo consulta con el aviso "Evento Finalizado. Comunicarse con el Administrador"; Anuncios en el Orden).
+contra 2026-08-24-zzzzzz5: **1.303 OK, 0 fallas** (+21 Usuarios: ✏️ que no respondía y buscador; +21 pedidos del 15/12: lo pastoral sin aceptación, Mensaje en el Orden, pasado = solo Super Admin).
 Antes: contra zzzzzz4, **1.261 OK, 0 fallas** (1.166 + 95 de Cronograma 3.1: lo pastoral en el recuadro "Solo el encuentro").
 Antes: contra zzzzzz3, 1.166 OK (aviso al salir del Alta sin guardar + flujo completo Guardar → Ensayos).
 Antes: contra zzzzzz2, 1.162 OK (3. Ensayos por actividad; "Lo armo cada vez").
@@ -18,8 +19,8 @@ Antes: contra 2026-08-24-zzzzz8, 1.024 OK (949 de zzzzz7 + 75 nuevos).
 | tests_zzzzz7 | crono_11 98, smoke_crono_11 33, disc_fix 10, agenda_mover 49 |
 | tests_zzzzz8 | orden_12 46, smoke_orden_12 29 |
 | tests_zzzzz9 | ensayos_13 73, smoke_ensayos_13 54 (zzzzzz3: aviso sin guardar y flujo Guardar → Ensayos), smoke_foto_textos 15 |
-| tests_zzzzzz4 | pastoral_31 47, smoke_agenda_31 48 |
-| tests_zzzzzz5 | smoke_usuarios 21, cambios_15_12 21 |
+| tests_zzzzzz4 | pastoral_31 47, smoke_agenda_31 55 (zzzzzz6: + solo consulta) |
+| tests_zzzzzz5 | smoke_usuarios 21, cambios_15_12 27 (zzzzzz6: + Anuncios en el Orden) |
 
 Ajustes en zzzzzz4:
 - test_agenda_mover (tests_zzzzz7): "Editar usa la fecha de la serie" acepta 2 o más botones (se suma el ✏️ pastoral en las dos listas).

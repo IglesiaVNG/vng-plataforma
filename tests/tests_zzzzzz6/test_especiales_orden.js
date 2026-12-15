@@ -71,6 +71,19 @@ const guardar=async(d,act,st)=>{ vm.runInContext('var _st='+JSON.stringify(st),d
   R(SA,'cronoCargarLS()');
   await R(SA,`cronoOrdenDesdeHabitual(cronoActActual('${A2}'),{motivo:''})`);
   t('dos especiales antes del Mensaje, en su orden',JSON.stringify(nombres(A2).slice(4,7))==='["Uno","Dos","Mensaje"]',nombres(A2));
+  // zzzzzz7: un especial cargado ANTES de zzzzzz6 (sin "Va antes de" ni momento) en un Orden ya armado
+  const A3='cel_2027-01-03_1000';
+  R(SA,'cronoCargarLS()');
+  await R(SA,`cronoOrdenDesdeHabitual(cronoActActual('${A3}'),{motivo:''})`);
+  await R(SA,`cronoLote([{clave:CRONO_K.especiales, registro:{id:'ces_viejo', actId:'${A3}', titulo:'Cena del Señor', orden:1}}],[],{})`);
+  R(SA,'cronoCargarLS()');
+  t('zzzzzz7: el especial viejo figura "sin ubicar"',R(SA,"cronoEspecialesSinUbicar('"+A3+"').map(function(e){return e.titulo;}).join()")==='Cena del Señor');
+  t('zzzzzz7: el Orden avisa cuál falta ubicar',/Sin ubicar en el Orden: <b>Cena del Señor<\/b>/.test(R(SA,"cronoAvisoSinUbicarHtml('"+A3+"')")));
+  st=R(SA,"agendaPasLeer(cronoActActual('"+A3+"'),[])");
+  t('zzzzzz7: al abrirlo, "Va antes de" propone el Mensaje',st.especiales[0].antesDe==='mensaje#1');
+  t('zzzzzz7: abrir y Guardar cuenta como cambio (agendaPasCambio)',/agendaPasNorm\(agendaPasState\)!==agendaPasState\.orig\|\|cronoEspecialesSinUbicar\(agendaPasState\.act\.actId\)\.length>0/.test(html));
+  await guardar(SA,A3,st); R(SA,'cronoCargarLS()');
+  t('zzzzzz7: al Guardar sin tocar nada, entra antes del Mensaje',JSON.stringify(nombres(A3).slice(4,6))==='["Cena del Señor","Mensaje"]'&&!R(SA,"cronoEspecialesSinUbicar('"+A3+"').length"),nombres(A3));
   // Interfaz
   t('recuadro: selector "Va antes de" con "Al final"',/Va antes de:/.test(html)&&/onchange="agendaPasEspAntes\('\+i\+',this\.value\)"/.test(html)&&/>Al final<\/option>/.test(html));
   t('editor del Orden: el especial muestra sus asignados',/cronoMomentoEsAnuncios\(m\)\|\|m\.origen==='especial'\)\{ var mt=cronoMomentoPastoralTxt\(act, m\)/.test(html));

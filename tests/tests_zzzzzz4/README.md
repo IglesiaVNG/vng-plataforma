@@ -11,3 +11,5 @@
   solo lectura; encuentro cancelado; otro evento y la serie sin fecha como antes.
 
 Ajuste a un test viejo: `tests_zzzzz7/test_agenda_mover.js` — "Editar usa la fecha de la serie" acepta 2 o más botones (zzzzzz4 suma el ✏️ pastoral).
+
+Ajuste en zzzzzz5: lo pastoral ya no se acepta (Marito, 15/12): en lugar de "quien se asigna a sí mismo ya aceptó" se controla que no haya aceptaciones y que el estado sea "asignado".

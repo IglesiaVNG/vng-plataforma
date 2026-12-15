@@ -62,8 +62,10 @@ const ACT='cel_2026-12-20_1000';
   const acc=logs.map(l=>l.accion);
   t('historial: título, especial y 5 asignaciones',acc.includes('mensaje_titulo')&&acc.includes('especial_crear')&&acc.filter(a=>a==='asig_crear').length===5,acc);
   t('historial con usuario',logs.every(l=>l.por&&l.por.nombre==='Charly'&&l.actId===ACT));
-  t('quien se asigna a sí mismo ya aceptó (Charly en Mensaje)',nubeLista('gdv_crono_acept').some(x=>x.por==='persona'&&asig().some(a=>a.id===x.asigId&&a.personaId===70)));
-  t('los demás nacen pendientes',!nubeLista('gdv_crono_acept').some(x=>asig().some(a=>a.id===x.asigId&&a.personaId===56)));
+  // zzzzzz5: lo pastoral es solo una asignación (sin aceptar ni pedir cambios)
+  t('lo pastoral no genera aceptaciones',!nubeLista('gdv_crono_acept').some(x=>asig().some(a=>a.id===x.asigId)));
+  R(PA,'cronoCargarLS()');
+  t('estado de lo pastoral: "asignado"',asig().every(a=>R(PA,'cronoEstadoAsig('+JSON.stringify(a)+')')==='asignado'));
   R(PA,'cronoCargarLS()');
   t('cronoMensajeTxt: título · nombres (desde el Cronograma)',R(PA,"cronoMensajeTxt(cronoFechasCelebraciones('2026-12-20','2026-12-20')[0])")==='“Una fe que se ve” · P70 Ap, Pr. Invitado');
   R(PA,"S.eventos[0].mensajeAsignados=[{tipo:'miembro',id:10}]");

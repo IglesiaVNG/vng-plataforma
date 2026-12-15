@@ -1068,7 +1068,7 @@ console.log('Firebase: initialized OK');
 // IMPORTANTE: cambiar este valor cada vez que se publique una versión nueva del archivo
 // (alcanza con la fecha; si se publica más de una vez el mismo día, agregar una letra/número).
 // Sin este cambio, la app no se da cuenta de que hay una versión más nueva dando vueltas.
-const APP_VERSION = '2026-08-24-zzzzzz8';
+const APP_VERSION = '2026-08-24-zzzzzz9';
 window._vngUpdating = false;
 async function fbCheckVersion(){
   try{
@@ -27251,6 +27251,10 @@ function cronoMomentoPastoralTxt(act, m){
   if(cronoMomentoEsAnuncios(m)) return cronoAnunciosTxt(act);
   return '';
 }
+// zzzzzz8 (pedido de Marito 15/12): lo que viene de Pastoral (Mensaje, Anuncios, Momentos especiales) se ve en naranja
+// en el Orden (como Conexión en verde) y NO va en el WA del Orden para Adoración.
+var CRONO_PAST_BG='#FFEDD5', CRONO_PAST_TX='#9A3412';
+function cronoMomentoEsPastoral(m){ return !!m&&(m.origen==='especial'||cronoMomentoEsMensaje(m)||cronoMomentoEsAnuncios(m)); }
 function cronoPedidoEspecial(m){
   if(!m||m.origen!=='especial'||!m.especialId) return '';
   var e=(S.crono.especiales||[]).find(function(x){ return x&&x.id===m.especialId; });
@@ -27480,8 +27484,10 @@ function cronoRenderOrdenLista(){
       var m=e.m, its=cronoItemsMomento(m.id);
       // zzzzzz5: el momento Mensaje muestra el título y quién lo da (una sola fuente: Cronograma o Agenda)
       var mt=cronoMomentoPastoralTxt(act, m);
-      return '<div style="font-size:12.5px;padding:2px 0"><b>'+(m.hora?cronoEsc(m.hora)+' · ':'')+cronoEsc(m.nombre)+'</b>'
-        +(mt?' <span style="color:#6B7280">— '+cronoEsc(mt)+'</span>':'')
+      var past=cronoMomentoEsPastoral(m);
+      return '<div style="font-size:12.5px;'+(past?'background:'+CRONO_PAST_BG+';border-radius:6px;padding:2px 7px;margin:2px 0':'padding:2px 0')+'"><b>'+(m.hora?cronoEsc(m.hora)+' · ':'')+cronoEsc(m.nombre)+'</b>'
+        +(mt?' <span style="color:'+(past?CRONO_PAST_TX:'#6B7280')+'">— '+cronoEsc(mt)+'</span>':'')
+        +(past?' <span style="font-size:11px;color:#4B5563">(Pastoral)</span>':'')
         +(cronoPedidoEspecial(m)?' <span style="color:#5B21B6">📝 '+cronoEsc(cronoPedidoEspecial(m))+'</span>':'')
         +(its.length?' <span style="color:#6B7280">— '+cronoEsc(its.map(function(i){ var s=cronoCancion(i.cancionId); return s?s.titulo:'?'; }).join(', '))+'</span>':'')+'</div>';
     }).join('')+'</div>';
@@ -27522,7 +27528,7 @@ function cronoRenderOrdenAct(){
   moms.forEach(function(m,i){
     var mid=cronoEsc(m.id), its=cronoItemsMomento(m.id), inds=cronoIndicMomento(m.id);
     (cxM.antes[m.id]||[]).forEach(function(l){ h+=cronoCxLineaHtml(l, false); });
-    h+='<div style="'+CRONO_CARD+'">';
+    h+='<div style="'+CRONO_CARD+(cronoMomentoEsPastoral(m)?';background:'+CRONO_PAST_BG+';border:1px solid #FDBA74':'')+'">';
     h+='<div style="display:flex;flex-wrap:wrap;align-items:center;gap:6px">'
       +'<span style="font-size:13px;font-weight:700;color:#7C3AED;min-width:48px">'+(m.hora?cronoEsc(m.hora):'—:—')+'</span>'
       +'<span style="font-size:15px;font-weight:700;color:#1F2937;margin-right:auto">'+(m.esMusica?'🎵 ':'')+cronoEsc(m.nombre)+'</span>';
@@ -27697,7 +27703,7 @@ function cronoVistaMusicosHtml(act){
   return cronoOrdenConConexion(act, moms).map(function(e){
     if(e.tipo==='cx') return '<div style="border-top:1px solid #E5E7EB;padding:6px 0">'+cronoCxLineaHtml(e, true)+'</div>'; // zzzzzz8
     var m=e.m, its=cronoItemsMomento(m.id), inds=cronoIndicMomento(m.id), mt=cronoMomentoPastoralTxt(act, m);
-    return '<div style="border-top:1px solid #E5E7EB;padding:8px 0">'
+    return '<div style="border-top:1px solid #E5E7EB;padding:8px '+(cronoMomentoEsPastoral(m)?'8px;background:'+CRONO_PAST_BG+';border-radius:6px':'0')+'">'
       +'<div style="font-size:15px;font-weight:800;color:#1F2937">'+(m.hora?'<span style="color:#7C3AED">'+cronoEsc(m.hora)+'</span> · ':'')+cronoEsc(m.nombre)+'</div>'
       +(mt?'<div style="font-size:13px">'+cronoMomentoIcono(m)+' '+cronoEsc(mt)+'</div>':'')
       +(m.nota?'<div style="font-size:12.5px;color:#6B7280">'+cronoEsc(m.nota)+'</div>':'')
@@ -27718,8 +27724,12 @@ function cronoTextoOrdenWA(act){
   var moms=cronoMomentosAct(act.actId); if(!moms.length) return '';
   var l=['', '*Orden*'];
   cronoOrdenConConexion(act, moms).forEach(function(e){
-    if(e.tipo==='cx'){ l.push(e.icono+' '+e.nombre+' — '+(e.txt||'a confirmar')+' (Conexión)'); return; } // zzzzzz8
-    var m=e.m, mt=cronoMomentoPastoralTxt(act, m);
+    // zzzzzz8 (pedido de Marito 15/12): el WA es para Adoración → sin Conexión (verde) ni lo de Pastoral (naranja).
+    // Un momento de Pastoral que tiene canciones o indicaciones sí va, sin quién lo da.
+    if(e.tipo==='cx') return;
+    var m=e.m, past=cronoMomentoEsPastoral(m);
+    if(past&&!cronoItemsMomento(m.id).length&&!cronoIndicMomento(m.id).length) return;
+    var mt=past?'':cronoMomentoPastoralTxt(act, m);
     l.push((m.hora?m.hora+' ':'')+m.nombre+(mt?' — '+mt:''));
     cronoItemsMomento(m.id).forEach(function(it,k){ var s=cronoCancion(it.cancionId)||{titulo:'?'};
       l.push('   '+(k+1)+'. '+s.titulo+(it.tono?' ('+cronoTonoTxt(it.tono)+')':'')+(cronoVozTxt(it)?' – '+cronoVozTxt(it):'')+(s.youtube?' '+s.youtube:'')); });

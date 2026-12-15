@@ -94,9 +94,17 @@ const sec=w=>w.document.getElementById('nv-involucrados-section');
   // ── Facilitador del Grupo 2: Mis tareas ──
   w=armar({usuario:{id:4,name:'Fac',memberId:10}});
   w.localStorage.setItem('gdv_crono_asig',JSON.stringify([{id:'a2',actId:act,puestoId:'cp_recepcion',personaId:null,grupoId:2,grupoTipo:'gdv',nombre:'Grupo 2',origen:'grupo',vigente:true}]));
+  w.localStorage.setItem('gdv_crono_momentos',JSON.stringify([{id:'m1',actId:act,nombre:'Bienvenida',orden:1,hora:'10:15'}]));
   w.eval('cronoCargarLS(); renderHomeCronoMisTareas()');
   const mt=w.document.getElementById('home-crono-wrap').textContent;
   t('Mis tareas del Facilitador: "Recepción · Grupo 2" Asignado',/Recepción · Grupo 2\s*Asignado/.test(mt),mt);
   t('Mis tareas: sin Acepto ni Pedir un cambio',!/Acepto/.test(mt)&&!/Pedir un cambio/.test(mt),mt);
+  t('Mis tareas de Conexión: sin "Ver orden" (zzzzzz9)',!/Ver orden/.test(mt),mt);
+  // Voces (Adoración) con orden armado: sí "Ver orden"
+  w=armar({usuario:{id:5,name:'P1',memberId:1}});
+  w.localStorage.setItem('gdv_crono_asig',JSON.stringify([{id:'a9',actId:act,puestoId:'cp_voces',personaId:1,nombre:'P1 Ap',origen:'equipo',vigente:true}]));
+  w.localStorage.setItem('gdv_crono_momentos',JSON.stringify([{id:'m1',actId:act,nombre:'Bienvenida',orden:1,hora:'10:15'}]));
+  w.eval('cronoCargarLS(); renderHomeCronoMisTareas()');
+  t('Mis tareas de Adoración: sigue "Ver orden"',/Ver orden/.test(w.document.getElementById('home-crono-wrap').textContent));
   console.log((fail?'❌':'✅')+' smoke_conexion_28: '+ok+' OK · '+fail+' fallas'); process.exit(fail?1:0);
 })().catch(e=>{ console.error(e); process.exit(1); });

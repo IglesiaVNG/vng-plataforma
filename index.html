@@ -1052,7 +1052,7 @@ console.log('Firebase: initialized OK');
 // IMPORTANTE: cambiar este valor cada vez que se publique una versión nueva del archivo
 // (alcanza con la fecha; si se publica más de una vez el mismo día, agregar una letra/número).
 // Sin este cambio, la app no se da cuenta de que hay una versión más nueva dando vueltas.
-const APP_VERSION = '2026-08-24-zzzzzz4';
+const APP_VERSION = '2026-08-24-zzzzzz5';
 window._vngUpdating = false;
 async function fbCheckVersion(){
   try{
@@ -6935,8 +6935,12 @@ function configTab(sub, btn){
   } else if(sub==='usuarios'){
     wrap.innerHTML=`
       <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:1rem">
-        <span style="font-size:14px;font-weight:600;color:#1F4E79">Usuarios del sistema</span>
+        <span style="font-size:14px;font-weight:600;color:#fff;text-shadow:0 1px 3px rgba(0,0,0,.7)">Usuarios del sistema <span id="cfg-users-count" style="font-weight:400;font-size:12px"></span></span>
         <span style="display:flex;gap:8px">${isSuperAdmin()?'<button class="btn btn-sm" onclick="pwRevisarContrasenas()" title="Ver el estado real de las contraseñas y exigir el cambio">🔒 Revisar contraseñas</button>':''}<button class="btn btn-primary btn-sm" onclick="cfgOpenNewUser()">+ Nuevo usuario</button></span>
+      </div>
+      <div class="card" style="display:flex;align-items:center;gap:8px;padding:8px 12px;margin-bottom:1rem">
+        <span aria-hidden="true">🔍</span>
+        <input type="text" id="cfg-users-buscar" placeholder="Buscar usuario por nombre, login o Función" value="${svcEsc(cfgUsuariosFiltro)}" oninput="cfgUsuariosBuscar(this.value)" autocomplete="off" style="flex:1;margin:0">
       </div>
       <div style="background:#EFF6FF;border:1px solid #BFDBFE;border-radius:8px;padding:10px 14px;font-size:13px;color:#1E40AF;margin-bottom:1rem">
         ℹ️ <strong>Usuarios</strong> son las cuentas de login (usuario + contraseña + acceso al sistema). Son diferentes a los <strong>Rebaños</strong>, que son las personas de la iglesia.
@@ -11767,6 +11771,7 @@ function agendaAbrirForm(eventoId, fechaPrefill, fechaOcurrencia){
   var evPre=eventoId?S.eventos.find(function(x){return Number(x.id)===Number(eventoId);}):null;
   var soloPastoral=!canCrearEventos()&&!!(evPre&&fechaOcurrencia&&evPre.tipoActividad==='habitual'&&agendaEsCelebracion(evPre.id)&&agendaPuedePastoral());
   if(!canCrearEventos()&&!soloPastoral){ alert('No tenés permiso para crear o editar eventos.'); return; }
+  if(evPre&&agendaBloqueoPasado(evPre, fechaOcurrencia)) return;
   agendaPasSoloPastoral=soloPastoral;
   agendaFormHabilitar(true);
   agendaEditingId=eventoId||null;
@@ -12264,6 +12269,7 @@ async function agendaCancelarEncuentro(id, fechaSerie){
   if(!canCrearEventos()){ alert('No tenés permiso para cancelar encuentros.'); return; }
   var ev=S.eventos.find(function(x){return Number(x.id)===Number(id);});
   if(!ev||ev.origenTipo) return;
+  if(agendaBloqueoPasado(ev, fechaSerie)) return;
   var motivo=await saPedirMotivo('❌ Cancelar el encuentro del '+fmtAA(fechaSerie),'"'+ev.titulo+'": este encuentro no se hace (la serie sigue). Queda a la vista, tachado y con el motivo, en el Calendario, el Inicio y Mis tareas. Motivo:',COMENT_MIN);
   if(motivo===null) return;
   try{
@@ -12278,6 +12284,7 @@ async function agendaReactivarEncuentro(id, fechaSerie){
   if(!canCrearEventos()){ alert('No tenés permiso.'); return; }
   var ev=S.eventos.find(function(x){return Number(x.id)===Number(id);});
   if(!ev) return;
+  if(agendaBloqueoPasado(ev, fechaSerie)) return;
   if(!confirm('¿Reactivar el encuentro del '+fmtAA(fechaSerie)+' de "'+ev.titulo+'"? Vuelve como estaba, con lo asignado.')) return;
   try{
     await agendaGuardarOverride(ev, fechaSerie, function(ov){ delete ov.cancelado; return ov; });
@@ -12292,6 +12299,7 @@ window.agendaCancelarEncuentro=agendaCancelarEncuentro; window.agendaReactivarEn
 async function agendaEliminarEvento(id, fechaOcurrencia){
   var ev=S.eventos.find(function(x){return Number(x.id)===Number(id);});
   if(!ev) return;
+  if(agendaBloqueoPasado(ev, fechaOcurrencia)) return;
   var esRecurrente=ev.recurrencia&&ev.recurrencia.tipo&&ev.recurrencia.tipo!=='ninguna';
 
   // Serie recurrente + se conoce la fecha puntual clickeada → ofrecer las 3 opciones
@@ -14063,7 +14071,11 @@ function cfgRenderUsuarios(){
     [...(S.groups||[]), ...(S.ngComunidades||[]).map(ng=>({id:ng.id,name:'🌱 '+ng.name}))]
     .map(g=>`<option value="${g.id}">${g.name}</option>`).join('');
 
-  // Populate member selector — always fresh
+  cfgPoblarMiembrosUsuario();
+  cfgRenderUsuariosLista();
+}
+// Selector de miembros del alta de usuario (siempre fresco)
+function cfgPoblarMiembrosUsuario(){
   const memSel=document.getElementById('cfg-uf-member');
   if(memSel){
     const existingNames=S.users.map(u=>u.name.toLowerCase());
@@ -14079,6 +14091,11 @@ function cfgRenderUsuarios(){
         memSel.appendChild(opt);
       });
   }
+}
+// zzzzzz5: buscador de usuarios (nombre, login o Función)
+var cfgUsuariosFiltro='';
+function cfgUsuariosBuscar(v){ cfgUsuariosFiltro=v||''; cfgRenderUsuariosLista(); }
+function cfgRenderUsuariosLista(){
 
   // Populate role selector — always fresh from S.roles
   const rolSel=document.getElementById('cfg-uf-role');
@@ -14092,16 +14109,24 @@ function cfgRenderUsuarios(){
 
   const wrap=document.getElementById('cfg-users-list');
   if(!wrap) return;
-  wrap.innerHTML=S.users.map(u=>{
+  const rolNombre=function(id){ var r=(S.roles||[]).find(function(x){ return String(x.id)===String(id); }); return r?r.name:String(id||''); };
+  const q=normName(cfgUsuariosFiltro||'');
+  const lista=S.users.filter(function(u){ return !q||normName((u.name||'')+' '+(u.user||'')+' '+rolNombre(u.role)).indexOf(q)>=0; });
+  const cont=document.getElementById('cfg-users-count');
+  if(cont) cont.textContent=q?(lista.length+' de '+S.users.length+' usuarios'):(S.users.length+' usuarios');
+  if(!lista.length){ wrap.innerHTML='<div class="card" style="font-size:13px;color:#6B7280">Ningún usuario coincide con la búsqueda.</div>'; return; }
+  wrap.innerHTML=lista.map(u=>{
     const g=S.groups.find(x=>x.id===u.groupId);
-    const linked=S.members.filter(Boolean).find(m=>normName(fullName(m))===normName(u.name));
+    // Vinculado: por la ficha (memberId) o, si no, por el mismo nombre
+    const porFicha=u.memberId&&S.members.filter(Boolean).some(m=>Number(m.id)===Number(u.memberId));
+    const linked=porFicha||S.members.filter(Boolean).find(m=>normName(fullName(m))===normName(u.name));
     return `<div class="row" style="cursor:default">
       <div class="avatar">${initials(u.name)}</div>
       <div style="flex:1">
         <div style="font-weight:600;font-size:13px">${u.name}</div>
-        <div style="font-size:12px;color:#6B7280">@${u.user} · ${g?g.name:'Sin grupo'}${linked?' · <span style="color:#059669">✓ vinculado a miembro</span>':''}</div>
+        <div style="font-size:12px;color:#6B7280">@${u.user} · ${g?g.name:'Sin grupo'}${linked?(porFicha?' · <span style="color:#059669">✓ vinculado a miembro</span>':' · <span style="color:#B45309" title="Se reconoce solo por el nombre: abrí ✏️ y tocá Guardar para vincularla a la ficha">⚠️ vinculado solo por nombre</span>'):''}</div>
       </div>
-      <span class="badge ${u.role==='super_admin'?'b-danger':u.role.includes('admin')?'b-info':'b-muted'}">${u.role}</span>
+      <span class="badge ${u.role==='super_admin'?'b-danger':String(u.role).includes('admin')?'b-info':'b-muted'}">${svcEsc(rolNombre(u.role))}</span>
       <button class="btn btn-sm" onclick="cfgEditUser(${u.id})">✏️</button>
       ${u.id!==currentUser.id?`<button class="btn btn-sm btn-danger" onclick="cfgDeleteUser(${u.id})">🗑</button>`:''}
     </div>`;
@@ -14161,8 +14186,8 @@ function cfgOpenNewUser(){
   var _baseId=funcionBaseId();
   document.getElementById('cfg-uf-role').value=_baseId||'facilitador';
   if(!_baseId) console.warn('No existe la Función "Base": se usa Facilitador por defecto');
-  document.getElementById('cfg-user-form').style.display='block';
-  document.getElementById('cfg-user-form').scrollIntoView({behavior:'smooth',block:'start'});
+  cfgPoblarMiembrosUsuario();
+  cfgMostrarUserForm();
 }
 function cfgEditUser(id){
   const u=S.users.find(x=>x.id===id);
@@ -14205,8 +14230,7 @@ function cfgEditUser(id){
     }
   }
   cfgSistemaUI(!!u.cuentaSistema,u.cuentaSistema?u.name:'');
-  document.getElementById('cfg-user-form').style.display='block';
-  document.getElementById('cfg-user-form').scrollIntoView({behavior:'smooth',block:'start'});
+  cfgMostrarUserForm();
 }
 function cfgToggleGroupSel(){
   // Group row removed - members have their group assigned already
@@ -14305,7 +14329,10 @@ async function cfgDeleteUser(id){
   }
   cfgRenderUsuarios();
 }
-function cfgCloseUserForm(){document.getElementById('cfg-user-form').classList.add('hidden');cfgEditingUserId=null;}
+// zzzzzz5: antes se agregaba la clase 'hidden' (display:none!important) y nunca se quitaba: el ✏️ abría el formulario
+// pero quedaba invisible hasta salir y volver a entrar. Ahora se cierra y se abre siempre con style.display.
+function cfgCloseUserForm(){ var f=document.getElementById('cfg-user-form'); if(f){ f.classList.remove('hidden'); f.style.display='none'; } cfgEditingUserId=null; }
+function cfgMostrarUserForm(){ var f=document.getElementById('cfg-user-form'); if(!f) return; f.classList.remove('hidden'); f.style.display='block'; f.scrollIntoView({behavior:'smooth',block:'start'}); }
 
 // Config: Roles
 let cfgEditingRoleId=null;
@@ -25466,7 +25493,8 @@ function cronoProximasCelebraciones(n){
 function canCronoConfig(){ return isSuperAdmin()||canEjecutar('crono_config'); }
 // Alta de Eventos (zzzzz7): quien configura el módulo y quien asigna las tareas de Adoración (Líder Propósito)
 function canCronoAltaEventos(){ return canCronoConfig()||canEjecutar('crono_asignar_adoracion'); }
-function cronoPuedeEditarCerrada(){ return isSuperAdmin()||canEjecutar('crono_editar_cerrada'); }
+// zzzzzz5 (pedido de Marito): pasada la fecha, solo el Super Admin cambia algo (Agenda, Orden e Involucrados)
+function cronoPuedeEditarCerrada(){ return isSuperAdmin(); }
 function canAccessAdoracion(){
   if(isSuperAdmin()) return true;
   if(['crono_home_involucrados','crono_home_orden','crono_asignar_adoracion','crono_asignar_conexion','crono_asignar_pastoral',
@@ -25692,6 +25720,7 @@ function cronoPedidosTareaSinAsig(actId, puestoId){
 }
 function cronoPedido(id){ return (S.crono.pedidos||[]).find(function(x){ return x&&x.id===id; })||null; }
 var CRONO_ESTADOS={
+  asignado:{txt:'Asignado', bg:'#EDE9FE', fg:'#5B21B6'},
   pendiente:{txt:'Pendiente', bg:'#FEF3C7', fg:'#92400E'},
   acepto:{txt:'Aceptó', bg:'#DCFCE7', fg:'#166534'},
   lider:{txt:'Aceptado por líder', bg:'#CCFBF1', fg:'#115E59'},
@@ -25699,6 +25728,8 @@ var CRONO_ESTADOS={
   nova:{txt:'No va', bg:'#F1F5F9', fg:'#475569'}
 };
 function cronoEstadoAsig(a){
+  // zzzzzz5: las tareas pastorales (Mensaje, Anuncios, Especiales) son solo una asignación: no se aceptan ni se piden cambios
+  if(a&&cronoTareaEsPastoral(cronoTarea(a.puestoId))) return 'asignado';
   if(cronoPedidoAbierto(a.id)) return 'pidio';
   var ac=cronoAceptDe(a.id);
   if(ac) return ac.por==='persona'?'acepto':'lider';
@@ -26595,6 +26626,17 @@ function cronoMisTareasDatos(){
 // ── zzzzzz4 · Cronograma 3.1: datos de lo pastoral (los usa el recuadro "Solo el encuentro" de la Agenda) ──
 var AGENDA_PAS_MAX={msj:2, anu:1, ovresp:3, esp:6};
 
+// zzzzzz5: un encuentro ya pasado (su día real es anterior a hoy, hora de Buenos Aires) solo lo cambia el Super Admin
+function agendaEncuentroPasado(ev, fechaSerie){
+  if(!ev) return false;
+  var f=fechaSerie?(((ev.overrides||{})[fechaSerie]||{}).fecha||fechaSerie):(ev.tipoActividad==='especial'?(ev.fechaFin||ev.fecha):'');
+  return !!f&&f<cronoHoyBA();
+}
+function agendaBloqueoPasado(ev, fechaSerie){
+  if(isSuperAdmin()||!agendaEncuentroPasado(ev, fechaSerie)) return false;
+  alert('Este encuentro ya pasó: solo el Super Admin puede cambiarlo.');
+  return true;
+}
 function agendaEsCelebracion(id){
   try{ return (cronoConfig().eventosCelebracion||[]).map(String).indexOf(String(id))>=0; }catch(e){ return false; }
 }
@@ -26660,12 +26702,7 @@ function agendaPasOps(act, des){
         nombre:nombre, nombreLibre:m?'':nombre, origen:m?'rebanos':'invitado', vigente:true};
       ops.push({clave:CRONO_K.asig, registro:nueva});
       evs.push({accion:'asig_crear', entidad:CRONO_K.asig, entidadId:nueva.id, despues:{tarea:tareaTxt, puestoId:p.id, persona:cronoNombreAsig(nueva), origen:nueva.origen}});
-      // Quien se asigna a sí mismo ya lo aceptó
-      if(m&&me!==null&&cronoMismoId(m.id,me)){
-        var ac={id:cronoNuevoId('cr'), actId:act.actId, asigId:nueva.id, por:'persona', porUsuario:u};
-        ops.push({clave:CRONO_K.acept, registro:ac});
-        evs.push({accion:'acept_persona', entidad:CRONO_K.acept, entidadId:ac.id, despues:{tarea:tareaTxt, puestoId:p.id, persona:nombre}});
-      }
+      // zzzzzz5: lo pastoral no se acepta (es solo una asignación; si cambia, se reemplaza)
     });
   }
   // Título del mensaje + marca "el Mensaje de esta fecha vive en el Cronograma"
@@ -27049,7 +27086,10 @@ function cronoRenderOrdenLista(){
     if(!moms.length) c+='<div style="font-size:12.5px;color:#9CA3AF;margin:8px 0">Todavía sin orden.</div>';
     else c+='<div style="margin:8px 0">'+moms.map(function(m){
       var its=cronoItemsMomento(m.id);
+      // zzzzzz5: el momento Mensaje muestra el título y quién lo da (una sola fuente: Cronograma o Agenda)
+      var mt=(m.esMensaje||normName(m.nombre)==='mensaje')?cronoMensajeTxt(act):'';
       return '<div style="font-size:12.5px;padding:2px 0"><b>'+(m.hora?cronoEsc(m.hora)+' · ':'')+cronoEsc(m.nombre)+'</b>'
+        +(mt?' <span style="color:#6B7280">— '+cronoEsc(mt)+'</span>':'')
         +(its.length?' <span style="color:#6B7280">— '+cronoEsc(its.map(function(i){ var s=cronoCancion(i.cancionId); return s?s.titulo:'?'; }).join(', '))+'</span>':'')+'</div>';
     }).join('')+'</div>';
     c+='<div style="display:flex;gap:6px;justify-content:flex-end;flex-wrap:wrap">';

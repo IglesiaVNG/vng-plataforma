@@ -132,9 +132,17 @@ const asigs=()=>nubeLista('gdv_crono_asig').filter(a=>a.actId===A&&a.vigente!==f
   t('Orden: las líneas no son momentos (no se guardan)',!nubeLista('gdv_crono_momentos').some(m=>/Recepci|Anfitri|Mesa/.test(m.nombre)));
   const pm=R(SA,`(function(){var a=cronoActActual('${A}'),ms=cronoMomentosAct(a.actId),r=cronoCxPorMomento(a,ms);return {a:(r.antes[ms[0].id]||[]).length,d:(r.despues[ms.filter(function(m){return m.nombre==='Canción final';})[0].id]||[]).length};})()`);
   t('pantalla del Orden: 2 líneas antes de Bienvenida y 1 después de la Canción final',pm.a===2&&pm.d===1,pm);
-  const waO=R(SA,`cronoTextoOrdenWA(cronoActActual('${A}'))`).split('\n');
-  const iR=waO.findIndex(l=>/^🏠 Recepción — Grupo 2/.test(l)), iB=waO.findIndex(l=>/Bienvenida/.test(l));
-  t('WA del Orden: Recepción antes de Bienvenida',iR>0&&iR<iB,waO);
+  const waO=R(SA,`cronoTextoOrdenWA(cronoActActual('${A}'))`);
+  t('WA del Orden (para Adoración): sin Conexión',/Bienvenida/.test(waO)&&!/Recepción|Anfitriones|Mesa de Conexión|Conexión/.test(waO),waO);
+  t('WA del Orden: sin Mensaje ni Anuncios (Pastoral)',!/\bMensaje\b/.test(waO)&&!/Anuncios/.test(waO)&&/Canción final/.test(waO),waO);
+  // un momento de Pastoral con canciones sí va (sin quién lo da)
+  const mMsj=R(SA,`cronoMomentosAct('${A}').filter(function(m){return cronoMomentoEsMensaje(m);})[0]`);
+  vm.runInContext('var _ops='+JSON.stringify([{clave:'gdv_repertorio',registro:{id:'cz',titulo:'Digno',activa:true}},{clave:'gdv_crono_items',registro:{id:'it_z',actId:A,momentoId:mMsj.id,cancionId:'cz',orden:1,tono:'G'}}]),SA);
+  await R(SA,'cronoLote(_ops,[],{})'); R(SA,'cronoCargarLS()');
+  const waO2=R(SA,`cronoTextoOrdenWA(cronoActActual('${A}'))`);
+  t('WA: momento de Pastoral con canciones sí va, sin quién lo da',/Mensaje\n   1\. Digno/.test(waO2),waO2);
+  t('pastoral en naranja: Mensaje, Anuncios y especiales sí; Bienvenida no',R(SA,"cronoMomentoEsPastoral({nombre:'Mensaje'})&&cronoMomentoEsPastoral({nombre:'Anuncios y Ofrendas'})&&cronoMomentoEsPastoral({nombre:'Cena',origen:'especial'})&&!cronoMomentoEsPastoral({nombre:'Bienvenida'})"));
+  t('lista y pantalla del Orden usan el fondo naranja',/past\?'background:'\+CRONO_PAST_BG/.test(html)&&/cronoMomentoEsPastoral\(m\)\?';background:'\+CRONO_PAST_BG/.test(html));
   t('Vista músicos: muestra Conexión',/Mesa de Conexión/.test(R(SA,`cronoVistaMusicosHtml(cronoActActual('${A}'))`)));
   t('quién canta: no ofrece grupos',!R(SA,`cronoPersonasAct('${A}')`).some(p=>/Grupo|Comunidad/.test(p.nombre)));
   // sin Bienvenida ni Canción final: al principio y al final

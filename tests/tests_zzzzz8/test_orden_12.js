@@ -106,7 +106,7 @@ const LPP={roles:['lp1'],rolesPerm:{lp1:{crono_asignar_adoracion:'ejecuta',crono
   t('vista músicos: quién da el Mensaje (de la Agenda) y su hora',/11:05<\/span> · Mensaje/.test(vm1)&&/💬 P70 Ap, Pr\. Invitado/.test(vm1));
   t('vista músicos: indicaciones',/📌 <b>Dirige:<\/b> Bajar las luces/.test(vm1));
   const wa=R(LP,'cronoTextoWA('+JSON.stringify(actV)+')');
-  t('WhatsApp: suma el orden con canciones, tono y enlace',/\*Orden\*/.test(wa)&&/1\. Cuán grande es Él \(La m \(Am\)\)/.test(wa)&&/https:\/\/youtu\.be\/x1/.test(wa)&&/11:05 Mensaje — P70 Ap, Pr\. Invitado/.test(wa),wa);
+  t('WhatsApp: suma el orden con canciones, tono y enlace',/\*Orden\*/.test(wa)&&/1\. Cuán grande es Él \(La m \(Am\)\)/.test(wa)&&/https:\/\/youtu\.be\/x1/.test(wa)&&/11:05 Mensaje\n/.test(wa)&&!/P70 Ap/.test(wa),wa); // desde zzzzzz8 el WA (para Adoración) no dice quién da el Mensaje
   t('Cancionero: última vez que se usó',R(LP,"cronoCancionUltimaVez('"+c1.id+"')")==='2026-12-20');
 
   // ── Quitar momento (con sus canciones e indicaciones) ──

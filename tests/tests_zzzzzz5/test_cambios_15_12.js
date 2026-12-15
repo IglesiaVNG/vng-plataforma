@@ -35,7 +35,7 @@ const ACT='cel_2026-12-20_1000';
   // 2) Orden: el Mensaje en la lista
   const act=R(SA,"cronoFechasCelebraciones('2026-12-20','2026-12-20')[0]");
   t('el Orden lee el Mensaje del recuadro (misma actividad)',act.actId===ACT&&R(SA,'cronoMensajeTxt('+JSON.stringify(act)+')')==='“Hijo Vuelve a Casa” · P70 Ap');
-  t('la lista de 2. Orden muestra lo pastoral en su momento',/var mt=cronoMomentoPastoralTxt\(act, m\);\n      return '<div style="font-size:12\.5px;padding:2px 0"><b>'[^\n]*\n\s*\+\(mt\?' <span style="color:#6B7280">— '\+cronoEsc\(mt\)/.test(html));
+  t('la lista de 2. Orden muestra lo pastoral en su momento',/var mt=cronoMomentoPastoralTxt\(act, m\);[\s\S]{0,400}\+\(mt\?' <span style="color:'\+\(past\?CRONO_PAST_TX:'#6B7280'\)\+'">— '\+cronoEsc\(mt\)/.test(html));
   // Anuncios en el Orden (pedido del 15/12, 11:17)
   t('momento "Anuncios y Ofrendas": muestra quién da los Anuncios',R(SA,"cronoMomentoPastoralTxt("+JSON.stringify(act)+",{nombre:'Anuncios y Ofrendas'})")==='P56 Ap'&&R(SA,"cronoMomentoIcono({nombre:'Anuncios y Ofrendas'})")==='📢');
   t('momento marcado "Son los Anuncios" con otro nombre',R(SA,"cronoMomentoPastoralTxt("+JSON.stringify(act)+",{nombre:'Avisos',esAnuncios:true})")==='P56 Ap');

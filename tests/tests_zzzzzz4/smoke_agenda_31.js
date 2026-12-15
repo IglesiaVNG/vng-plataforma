@@ -12,7 +12,7 @@ const AGENDA_FN=['buildAgendaHTML','agendaHoraSelectHtml','agendaAbrirForm','age
   'agendaTogglePeriodo','agendaRenderResponsableChip','agendaRenderMensajeChip','agendaRenderPersonaChip','agendaToggleRecordatorio','agendaToggleRecurrencia',
   'agendaEstaPausado','agendaFormHabilitar','agendaPasCerrar','agendaPasAbrir','agendaPasCambio','agendaPasNombre','agendaPasChip','agendaPasBuscador','agendaPasLista',
   'agendaPasBuscar','agendaPasElegirEl','agendaPasElegir','agendaPasQuitar','agendaPasExterno','agendaPasAgregarExterno','agendaPasEspAgregar','agendaPasEspQuitar',
-  'agendaPasEspTitulo','agendaPasTitulo','agendaPasPastores','agendaPasRender','agendaOvRespRender','agendaPasGuardarSolo','agendaAvisoConsulta','agendaGuardarEvento','agendaGetOcurrencias','agendaFechaEnPausa',
+  'agendaPasEspTitulo','agendaPasEspAntes','agendaPasTitulo','agendaPasPastores','agendaPasRender','agendaOvRespRender','agendaPasGuardarSolo','agendaAvisoConsulta','agendaGuardarEvento','agendaGetOcurrencias','agendaFechaEnPausa',
   'agendaNesimoDiaSemanaDelMes','agendaOverrideTieneCambios','agendaPausaAbierta','parseLocalDate','dateToStr','fmtAA','fmt','celebFechaTxt','normName','fullName','listName'];
 function opcional(n){ try{ return extraer([n]); }catch(e){ return ''; } }
 function armar(op){
@@ -97,6 +97,9 @@ w.eval("agendaPasElegir('anu',71)"); w.eval("agendaPasElegir('anu',70)");
 t('Anuncios: 1 sola persona (la última elegida)',w.eval("agendaPasState.anuncios.map(function(p){return p.id;}).join()")==='70');
 w.eval('agendaPasEspAgregar()');
 t('＋ Momento especial agrega una fila con título',!!g(w,'ap-esp-t0'));
+t('zzzzzz6: el especial trae "Va antes de" (por defecto el Mensaje) y "Al final"',g(w,'ap-esp-a0')&&g(w,'ap-esp-a0').value==='mensaje#1'&&[...g(w,'ap-esp-a0').options].some(o=>o.value===''&&/Al final/.test(o.textContent)));
+w.eval("agendaPasEspAntes(0,'canciones#2')");
+t('zzzzzz6: cambiar "Va antes de" queda en el estado',w.eval('agendaPasState.especiales[0].antesDe')==='canciones#2');
 w.eval("agendaPasEspTitulo(0,'Bautismos')"); w.eval("agendaPasElegir('esp0',1)"); w.eval("agendaPasElegir('esp0',2)");
 t('especial con 2 asignados',w.eval('agendaPasState.especiales[0].personas.length')===2&&/Ap P2/.test(pas()));
 w.eval("agendaPasQuitar('esp0',0)");

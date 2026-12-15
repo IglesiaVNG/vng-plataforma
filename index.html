@@ -1052,7 +1052,7 @@ console.log('Firebase: initialized OK');
 // IMPORTANTE: cambiar este valor cada vez que se publique una versión nueva del archivo
 // (alcanza con la fecha; si se publica más de una vez el mismo día, agregar una letra/número).
 // Sin este cambio, la app no se da cuenta de que hay una versión más nueva dando vueltas.
-const APP_VERSION = '2026-08-24-zzzzzz6';
+const APP_VERSION = '2026-08-24-zzzzzz7';
 window._vngUpdating = false;
 async function fbCheckVersion(){
   try{
@@ -11492,7 +11492,11 @@ function agendaPasAbrir(ev, fechaSerie, ovActual){
   if(w) w.style.display='block';
   agendaPasRender();
 }
-function agendaPasCambio(){ return !!(agendaPasState&&agendaPasNorm(agendaPasState)!==agendaPasState.orig); }
+function agendaPasCambio(){
+  if(!agendaPasState) return false;
+  // zzzzzz7: un especial que todavía no está en el Orden armado cuenta como cambio (al Guardar se ubica)
+  return agendaPasNorm(agendaPasState)!==agendaPasState.orig||cronoEspecialesSinUbicar(agendaPasState.act.actId).length>0;
+}
 function agendaPasNombre(p){
   if(!p) return '';
   if(p.tipo==='miembro'){ var m=(S.members||[]).find(function(x){ return String(x.id)===String(p.id); }); return m?listName(m):'(persona borrada)'; }
@@ -11561,12 +11565,13 @@ function agendaPasAgregarExterno(){
 function agendaPasEspAgregar(){
   if(!agendaPasState) return;
   if(agendaPasState.especiales.length>=AGENDA_PAS_MAX.esp){ showToast('Máximo '+AGENDA_PAS_MAX.esp+' momentos especiales','#D97706'); return; }
-  agendaPasState.especiales.push({id:null, titulo:'', antesDe:cronoAntesDePorDefecto(agendaPasState.act.actId), personas:[]});
+  agendaPasState.especiales.push({id:null, titulo:'', indicacion:'', antesDe:cronoAntesDePorDefecto(agendaPasState.act.actId), personas:[]});
   agendaPasRender();
   var i=document.getElementById('ap-esp-t'+(agendaPasState.especiales.length-1)); if(i) i.focus();
 }
 function agendaPasEspQuitar(i){ if(agendaPasState){ agendaPasState.especiales.splice(i,1); agendaPasRender(); } }
 function agendaPasEspTitulo(i, v){ if(agendaPasState&&agendaPasState.especiales[i]) agendaPasState.especiales[i].titulo=v; }
+function agendaPasEspInd(i, v){ if(agendaPasState&&agendaPasState.especiales[i]) agendaPasState.especiales[i].indicacion=v; }
 function agendaPasEspAntes(i, v){ if(agendaPasState&&agendaPasState.especiales[i]) agendaPasState.especiales[i].antesDe=v; }
 function agendaPasTitulo(v){ if(agendaPasState) agendaPasState.titulo=v; }
 // Pastores (Función "pastor") para sugerir en Anuncios
@@ -11587,7 +11592,7 @@ function agendaPasRender(){
       +fila('Mensaje', A.mensaje.map(function(p){ return svcEsc(agendaPasNombre(p)); }).join(', '))
       +fila('Anuncios', A.anuncios.map(function(p){ return svcEsc(agendaPasNombre(p)); }).join(', '))
       +A.especiales.map(function(e){ var op=cronoOpcionesAntesDe(A.act.actId).find(function(o){ return o.clave===e.antesDe; });
-        return fila('Especial', svcEsc(e.titulo)+(e.personas.length?' — '+e.personas.map(function(p){ return svcEsc(agendaPasNombre(p)); }).join(', '):'')+' <span style="color:#6B7280">('+(op?'antes de '+svcEsc(op.etiqueta):'al final')+')</span>'); }).join('')
+        return fila('Especial', svcEsc(e.titulo)+(e.personas.length?' — '+e.personas.map(function(p){ return svcEsc(agendaPasNombre(p)); }).join(', '):'')+' <span style="color:#6B7280">('+(op?'antes de '+svcEsc(op.etiqueta):'al final')+')</span>'+(e.indicacion?' <span style="color:#5B21B6">📝 '+svcEsc(e.indicacion)+'</span>':'')); }).join('')
       +'</div>';
     w.innerHTML=h; return;
   }
@@ -11626,6 +11631,7 @@ function agendaPasRender(){
       +'<select id="ap-esp-a'+i+'" style="flex:1;margin:0" onchange="agendaPasEspAntes('+i+',this.value)">'
       +cronoOpcionesAntesDe(A.act.actId).map(function(o){ return '<option value="'+svcEsc(o.clave)+'"'+(o.clave===(e.antesDe||'')?' selected':'')+'>'+svcEsc(o.etiqueta)+'</option>'; }).join('')
       +'<option value=""'+(!e.antesDe?' selected':'')+'>Al final</option></select></div>'
+      +'<input type="text" id="ap-esp-i'+i+'" value="'+svcEsc(e.indicacion||'')+'" placeholder="Cuándo / pedido para Adoración (opcional) — ej: entre las dos últimas canciones" style="margin:0 0 6px;font-size:12.5px" oninput="agendaPasEspInd('+i+',this.value)">'
       +(e.personas.length?'<div style="display:flex;flex-wrap:wrap;gap:6px;margin-bottom:6px">'+e.personas.map(function(p,j){ return agendaPasChip(agendaPasNombre(p),"agendaPasQuitar('esp"+i+"',"+j+")"); }).join('')+'</div>':'')
       +agendaPasBuscador('esp'+i,'＋ Asignar (buscar en Rebaños)...')
       +'</div>';
@@ -25714,6 +25720,7 @@ function cronoAvisarError(e){
   else if(cod==='CRONO_ENS_FECHA'||cod==='CRONO_ENS_HORA') alert('Completá la fecha y la hora del ensayo.');
   else if(cod==='CRONO_ESP_TITULO') alert('Escribí el título de cada momento especial (o quitalo). No se guardó nada.');
   else if(cod==='CRONO_SIN_TAREA') alert((e.message||'Falta una tarea en el catálogo del Cronograma.')+' No se guardó nada.');
+  else if(cod==='CRONO_DIVIDIR') alert((e.message||'No se pudo dividir o unir el momento.')+' No se guardó nada.');
   else alert('No se pudo guardar en la nube. No se cambió nada. Verificá tu conexión e intentá de nuevo.');
 }
 // Validación contra la nube: el pedido tiene que seguir pendiente (si otro lo resolvió primero, gana el primero)
@@ -26700,12 +26707,13 @@ function agendaPasLeer(act, legacy){
   if(pa) st.anuncios=agendaPasAsigs(act.actId,pa.id,null).map(agendaPasPersonaDeAsig);
   st.especiales=(S.crono.especiales||[]).filter(function(e){ return e&&e.actId===act.actId; })
     .sort(function(a,b){ return (Number(a.orden)||0)-(Number(b.orden)||0); })
-    .map(function(e){ return {id:e.id, titulo:e.titulo||'', antesDe:(e.antesDe!==undefined?e.antesDe:cronoAntesDePorDefecto(act.actId)), personas:pe?agendaPasAsigs(act.actId,pe.id,e.id).map(agendaPasPersonaDeAsig):[]}; });
+    .map(function(e){ var real=cronoAntesDeActual(act.actId, e.id);
+      return {id:e.id, titulo:e.titulo||'', indicacion:e.indicacion||'', antesDe:(real!==null?real:e.antesDe!==undefined?e.antesDe:cronoAntesDePorDefecto(act.actId)), personas:pe?agendaPasAsigs(act.actId,pe.id,e.id).map(agendaPasPersonaDeAsig):[]}; });
   return st;
 }
 function agendaPasNorm(st){
   return JSON.stringify({t:String(st.titulo||'').trim(), m:(st.mensaje||[]).map(agendaPasKey), a:(st.anuncios||[]).map(agendaPasKey),
-    e:(st.especiales||[]).map(function(e){ return {id:e.id||null, t:String(e.titulo||'').trim(), a:e.antesDe||'', p:(e.personas||[]).map(agendaPasKey)}; })});
+    e:(st.especiales||[]).map(function(e){ return {id:e.id||null, t:String(e.titulo||'').trim(), i:String(e.indicacion||'').trim(), a:e.antesDe||'', p:(e.personas||[]).map(agendaPasKey)}; })});
 }
 // Operaciones de cronoLote para dejar la actividad como "des" (deseado). Lanza error si falta algo.
 function agendaPasOps(act, des){
@@ -26769,14 +26777,16 @@ function agendaPasOps(act, des){
     var t=String(e.titulo||'').trim();
     if(!t) throw cronoErr('CRONO_ESP_TITULO');
     var prev=e.id?exEsp.find(function(x){ return String(x.id)===String(e.id); }):null;
-    var id=prev?prev.id:cronoNuevoId('ces'), antesDe=String(e.antesDe||'');
+    var id=prev?prev.id:cronoNuevoId('ces'), antesDe=String(e.antesDe||''), ind=String(e.indicacion||'').trim();
+    // zzzzzz7: si Adoración ya lo movió en el Orden, "dónde está" es su lugar real (no se vuelve a mover salvo que el Pastor lo cambie)
+    var real=prev?cronoAntesDeActual(act.actId, prev.id):null, antesPrev=real!==null?real:String(prev?prev.antesDe||'':'');
     if(!prev){
-      ops.push({clave:CRONO_K.especiales, registro:{id:id, actId:act.actId, titulo:t, orden:i+1, antesDe:antesDe}});
-      evs.push({accion:'especial_crear', entidad:CRONO_K.especiales, entidadId:id, despues:{titulo:t, antesDe:antesDe}});
-    } else if(String(prev.titulo||'')!==t||Number(prev.orden)!==i+1||String(prev.antesDe||'')!==antesDe){
-      ops.push({clave:CRONO_K.especiales, registro:{id:id, titulo:t, orden:i+1, antesDe:antesDe}});
-      if(String(prev.titulo||'')!==t||String(prev.antesDe||'')!==antesDe) evs.push({accion:'especial_editar', entidad:CRONO_K.especiales, entidadId:id,
-        antes:{titulo:prev.titulo||'', antesDe:prev.antesDe||''}, despues:{titulo:t, antesDe:antesDe}});
+      ops.push({clave:CRONO_K.especiales, registro:{id:id, actId:act.actId, titulo:t, orden:i+1, antesDe:antesDe, indicacion:ind}});
+      evs.push({accion:'especial_crear', entidad:CRONO_K.especiales, entidadId:id, despues:{titulo:t, antesDe:antesDe, indicacion:ind}});
+    } else if(String(prev.titulo||'')!==t||Number(prev.orden)!==i+1||String(prev.antesDe||'')!==antesDe||String(prev.indicacion||'')!==ind){
+      ops.push({clave:CRONO_K.especiales, registro:{id:id, titulo:t, orden:i+1, antesDe:antesDe, indicacion:ind}});
+      if(String(prev.titulo||'')!==t||antesPrev!==antesDe||String(prev.indicacion||'')!==ind) evs.push({accion:'especial_editar', entidad:CRONO_K.especiales, entidadId:id,
+        antes:{titulo:prev.titulo||'', antesDe:antesPrev, indicacion:prev.indicacion||''}, despues:{titulo:t, antesDe:antesDe, indicacion:ind}});
     }
     // zzzzzz6: con el Orden armado, el especial es un momento más: se crea, se renombra o se mueve si cambió "Va antes de"
     if(hayOrden){
@@ -26786,7 +26796,7 @@ function agendaPasOps(act, des){
         cronoUbicarEnLista(lista, mm, antesDe);
       } else {
         if(mm.nombre!==t){ mm.nombre=t; mm._renombrar=true; }
-        if(!prev||String(prev.antesDe||'')!==antesDe) cronoUbicarEnLista(lista, mm, antesDe);
+        if(!prev||antesPrev!==antesDe) cronoUbicarEnLista(lista, mm, antesDe);
       }
     }
     if((e.personas||[]).length||(prev&&pe)) diff(pe||puesto('especiales','Especiales'), id, e.personas||[], 'Especial: '+t);
@@ -26987,6 +26997,25 @@ function cronoAntesDePorDefecto(actId){
   var op=cronoOpcionesAntesDe(actId);
   return (op.find(function(o){ return o.clave==='mensaje#1'; })||{}).clave||'';
 }
+// zzzzzz7: especiales cargados que todavía no tienen su momento en un Orden ya armado (ej. cargados antes de zzzzzz6)
+function cronoEspecialesSinUbicar(actId){
+  var moms=cronoMomentosAct(actId); if(!moms.length) return [];
+  return (S.crono.especiales||[]).filter(function(e){ return e&&e.actId===actId&&!moms.some(function(m){ return m.origen==='especial'&&m.especialId===e.id; }); });
+}
+function cronoAvisoSinUbicarHtml(actId){
+  var l=cronoEspecialesSinUbicar(actId); if(!l.length) return '';
+  return '<div style="font-size:12px;color:#92400E;background:#FEF3C7;border-radius:8px;padding:6px 8px;margin:6px 0">✨ Sin ubicar en el Orden: <b>'
+    +cronoEsc(l.map(function(e){ return e.titulo||'Momento especial'; }).join(', '))+'</b>. Abrí el encuentro en la Agenda, revisá "Va antes de" y tocá Guardar.</div>';
+}
+// zzzzzz7: dónde está HOY el especial en el Orden (lo puede haber movido Adoración): clave del primer momento no especial
+// que le sigue; '' = al final; null = todavía no está en el Orden
+function cronoAntesDeActual(actId, especialId){
+  var moms=cronoMomentosAct(actId), i=moms.findIndex(function(m){ return m.origen==='especial'&&m.especialId===especialId; });
+  if(i<0) return null;
+  var base=moms.filter(function(m){ return m.origen!=='especial'; }), claves=cronoClavesMomentos(base);
+  for(var j=i+1;j<moms.length;j++){ if(moms[j].origen!=='especial') return claves[base.indexOf(moms[j])]; }
+  return '';
+}
 // Ubica (o mueve) un momento antes del de clave "antesDe" dentro de la lista de trabajo; vacío o no encontrado = al final
 function cronoUbicarEnLista(lista, mom, antesDe){
   var i=lista.indexOf(mom); if(i>=0) lista.splice(i,1);
@@ -27011,6 +27040,11 @@ function cronoMomentoPastoralTxt(act, m){
   if(cronoMomentoEsMensaje(m)) return cronoMensajeTxt(act);
   if(cronoMomentoEsAnuncios(m)) return cronoAnunciosTxt(act);
   return '';
+}
+function cronoPedidoEspecial(m){
+  if(!m||m.origen!=='especial'||!m.especialId) return '';
+  var e=(S.crono.especiales||[]).find(function(x){ return x&&x.id===m.especialId; });
+  return e?String(e.indicacion||'').trim():'';
 }
 function cronoMomentoIcono(m){ return m&&m.origen==='especial'?'✨':cronoMomentoEsAnuncios(m)?'📢':'💬'; }
 // zzzzzz4: una sola fuente (Cronograma si la fecha tiene registro; si no, la Agenda) y con el Título del mensaje
@@ -27066,6 +27100,44 @@ async function cronoQuitarMomento(act, mom, cer){
   cronoIndicMomento(mom.id).forEach(function(i){ ops.push({clave:CRONO_K.indic, quitar:i.id}); });
   return cronoLote(ops, [cronoEv({accion:'momento_quitar', entidad:CRONO_K.momentos, entidadId:mom.id, antes:{momento:mom.nombre, canciones:cronoItemsMomento(mom.id).length}}, act, cer)],
     {antes:cronoValidarCierre(act, cer)});
+}
+// zzzzzz7 (decidido con Marito 15/12): los Pastores piden el Momento especial y "cuándo"; Adoración lo ubica en el Orden.
+// Para que pueda ir ENTRE dos canciones, "✂️ Dividir acá" parte un momento con canciones en dos (la canción elegida y las
+// siguientes pasan a un momento nuevo con el mismo nombre, justo debajo). "🔗 Unir" vuelve a juntarlos.
+async function cronoDividirMomento(act, itId, cer){
+  var it=cronoItem(itId); if(!it) throw cronoErr('CRONO_DIVIDIR','La canción ya no está en el orden.');
+  var mom=cronoMomento(it.momentoId); if(!mom||mom.actId!==act.actId) throw cronoErr('CRONO_DIVIDIR','El momento ya no está en el orden.');
+  var its=cronoItemsMomento(mom.id), k=its.findIndex(function(x){ return x.id===itId; });
+  if(k<1) throw cronoErr('CRONO_DIVIDIR','Para dividir elegí una canción que no sea la primera del momento.');
+  var nuevo={id:cronoNuevoId('cm'), actId:act.actId, nombre:mom.nombre, esMusica:true, esMensaje:false, hora:'', nota:'', origen:'division', divididoDe:mom.id};
+  var moms=cronoMomentosAct(act.actId), lista=moms.slice(), ops=[];
+  lista.splice(lista.indexOf(lista.find(function(m){ return m.id===mom.id; }))+1, 0, nuevo);
+  lista.forEach(function(m,i){
+    if(m===nuevo){ var r=Object.assign({}, nuevo, {orden:i+1}); ops.push({clave:CRONO_K.momentos, registro:r}); }
+    else if(Number(m.orden)!==i+1) ops.push({clave:CRONO_K.momentos, registro:{id:m.id, orden:i+1}});
+  });
+  its.slice(k).forEach(function(x,j){ ops.push({clave:CRONO_K.items, registro:{id:x.id, momentoId:nuevo.id, orden:j+1}}); });
+  var c=cronoCancion(it.cancionId);
+  return cronoLote(cronoOpAct(act).concat(ops), [cronoEv({accion:'momento_dividir', entidad:CRONO_K.momentos, entidadId:nuevo.id,
+      despues:{momento:mom.nombre, desde:c?c.titulo:'', canciones:its.length-k}}, act, cer)], {antes:cronoValidarCierre(act, cer)});
+}
+// Momento con canciones con el que se puede unir: el anterior que no es especial, con canciones y el mismo nombre
+function cronoMomentoUnible(actId, momId){
+  var moms=cronoMomentosAct(actId), i=moms.findIndex(function(m){ return m.id===momId; }), m=moms[i];
+  if(!m||!m.esMusica||m.origen==='especial') return null;
+  for(var j=i-1;j>=0;j--){ if(moms[j].origen==='especial') continue; return moms[j].esMusica&&normName(moms[j].nombre)===normName(m.nombre)?moms[j]:null; }
+  return null;
+}
+async function cronoUnirMomento(act, momId, cer){
+  var mom=cronoMomento(momId), ant=cronoMomentoUnible(act.actId, momId);
+  if(!mom||!ant) throw cronoErr('CRONO_DIVIDIR','Ese momento ya no se puede unir con el anterior.');
+  var base=cronoItemsMomento(ant.id).length, ops=[{clave:CRONO_K.momentos, quitar:mom.id}];
+  cronoItemsMomento(mom.id).forEach(function(x,j){ ops.push({clave:CRONO_K.items, registro:{id:x.id, momentoId:ant.id, orden:base+j+1}}); });
+  var bi=cronoIndicMomento(ant.id).length;
+  cronoIndicMomento(mom.id).forEach(function(x,j){ ops.push({clave:CRONO_K.indic, registro:{id:x.id, momentoId:ant.id, orden:bi+j+1}}); });
+  cronoMomentosAct(act.actId).filter(function(m){ return m.id!==mom.id; }).forEach(function(m,i){ if(Number(m.orden)!==i+1) ops.push({clave:CRONO_K.momentos, registro:{id:m.id, orden:i+1}}); });
+  return cronoLote(cronoOpAct(act).concat(ops), [cronoEv({accion:'momento_unir', entidad:CRONO_K.momentos, entidadId:ant.id,
+      antes:{momento:mom.nombre, canciones:cronoItemsMomento(mom.id).length}}, act, cer)], {antes:cronoValidarCierre(act, cer)});
 }
 // Mover dentro de una lista ordenada: renumera 1, 2, 3… (un solo evento)
 function cronoOpsRenumerar(clave, lista, i, dir){
@@ -27190,6 +27262,7 @@ function cronoRenderOrdenLista(){
       +'<div style="font-weight:700;color:#1F4E79'+(act.cancelado?';text-decoration:line-through':'')+'">'+cronoEsc(celebFechaTxt(act.fecha))+(act.horario?' · '+cronoEsc(act.horario):'')+'</div>'
       +'<div style="font-size:12.5px;color:#374151">'+(act.tipo==='celebracion'?'⛪ ':'📅 ')+cronoEsc(act.nombre)+(act.lugar?' · 📍 '+cronoEsc(act.lugar):'')+'</div>';
     if(act.cancelado) return c+'<div style="font-size:12.5px;font-weight:700;color:#991B1B;margin-top:6px">❌ Cancelado: '+cronoEsc(act.cancelado.motivo||'')+'</div></div>';
+    c+=cronoAvisoSinUbicarHtml(act.actId);
     if(!moms.length) c+='<div style="font-size:12.5px;color:#9CA3AF;margin:8px 0">Todavía sin orden.</div>';
     else c+='<div style="margin:8px 0">'+moms.map(function(m){
       var its=cronoItemsMomento(m.id);
@@ -27197,6 +27270,7 @@ function cronoRenderOrdenLista(){
       var mt=cronoMomentoPastoralTxt(act, m);
       return '<div style="font-size:12.5px;padding:2px 0"><b>'+(m.hora?cronoEsc(m.hora)+' · ':'')+cronoEsc(m.nombre)+'</b>'
         +(mt?' <span style="color:#6B7280">— '+cronoEsc(mt)+'</span>':'')
+        +(cronoPedidoEspecial(m)?' <span style="color:#5B21B6">📝 '+cronoEsc(cronoPedidoEspecial(m))+'</span>':'')
         +(its.length?' <span style="color:#6B7280">— '+cronoEsc(its.map(function(i){ var s=cronoCancion(i.cancionId); return s?s.titulo:'?'; }).join(', '))+'</span>':'')+'</div>';
     }).join('')+'</div>';
     c+='<div style="display:flex;gap:6px;justify-content:flex-end;flex-wrap:wrap">';
@@ -27231,6 +27305,7 @@ function cronoRenderOrdenAct(){
     el.innerHTML=h; return;
   }
   var tareas=cronoTareasOrdenadas().filter(function(p){ return p.activo!==false; });
+  h+=cronoAvisoSinUbicarHtml(act.actId);
   moms.forEach(function(m,i){
     var mid=cronoEsc(m.id), its=cronoItemsMomento(m.id), inds=cronoIndicMomento(m.id);
     h+='<div style="'+CRONO_CARD+'">';
@@ -27239,9 +27314,11 @@ function cronoRenderOrdenAct(){
       +'<span style="font-size:15px;font-weight:700;color:#1F2937;margin-right:auto">'+(m.esMusica?'🎵 ':'')+cronoEsc(m.nombre)+'</span>';
     if(puede) h+=(i>0?cronoBtn('▲',"cronoAccionMoverMomento('"+id+"','"+mid+"',-1)",'padding:1px 6px'):'')
       +(i<moms.length-1?cronoBtn('▼',"cronoAccionMoverMomento('"+id+"','"+mid+"',1)",'padding:1px 6px'):'')
+      +(cronoMomentoUnible(act.actId, m.id)?cronoBtn('🔗 Unir',"cronoAccionUnir('"+id+"','"+mid+"')",'padding:1px 6px'):'')
       +cronoBtn('✏️',"cronoFormMomento('"+id+"','"+mid+"')")+cronoBtn('🗑',"cronoAccionQuitarMomento('"+id+"','"+mid+"')",'color:#B91C1C');
     h+='</div>';
-    if(cronoMomentoEsMensaje(m)||cronoMomentoEsAnuncios(m)||m.origen==='especial'){ var mt=cronoMomentoPastoralTxt(act, m); h+='<div style="font-size:12.5px;color:#374151;margin-top:4px">'+cronoMomentoIcono(m)+' '+(mt?cronoEsc(mt):'<span style="color:#9CA3AF">Sin cargar en la Agenda</span>')+'</div>'; }
+    if(cronoMomentoEsMensaje(m)||cronoMomentoEsAnuncios(m)||m.origen==='especial'){ var mt=cronoMomentoPastoralTxt(act, m); h+='<div style="font-size:12.5px;color:#374151;margin-top:4px">'+cronoMomentoIcono(m)+' '+(mt?cronoEsc(mt):'<span style="color:#9CA3AF">Sin cargar en la Agenda</span>')+'</div>';
+      var pd=cronoPedidoEspecial(m); if(pd) h+='<div style="font-size:12px;color:#5B21B6;background:#F5F3FF;border-radius:6px;padding:3px 7px;margin-top:4px">📝 Pedido de Pastoral: '+cronoEsc(pd)+'</div>'; }
     if(m.nota) h+='<div style="font-size:12px;color:#6B7280;margin-top:2px">'+cronoEsc(m.nota)+'</div>';
     if(m.esMusica){
       h+='<div style="margin-top:6px">';
@@ -27256,6 +27333,7 @@ function cronoRenderOrdenAct(){
           +(it.nota?' <span style="font-size:11.5px;color:#6B7280">· '+cronoEsc(it.nota)+'</span>':'');
         if(puede) h+='<span style="margin-left:auto;white-space:nowrap">'+(k>0?cronoBtn('▲',"cronoAccionMoverItem('"+id+"','"+iid+"',-1)",'padding:1px 6px'):'')
           +(k<its.length-1?cronoBtn('▼',"cronoAccionMoverItem('"+id+"','"+iid+"',1)",'padding:1px 6px'):'')
+          +(k>0?cronoBtn('✂️',"cronoAccionDividir('"+id+"','"+iid+"')",'padding:1px 6px'):'')
           +cronoBtn('✏️',"cronoFormItem('"+id+"','"+mid+"','"+iid+"')")+cronoBtn('🗑',"cronoAccionQuitarItem('"+id+"','"+iid+"')",'color:#B91C1C')+'</span>';
         h+='</div>';
       });
@@ -27288,6 +27366,16 @@ async function cronoAccionOrden(actId, fn, okMsg){
 function cronoAccionOrdenHabitual(actId){ return cronoAccionOrden(actId, function(act,cer){ return cronoOrdenDesdeHabitual(act,cer); }, '✅ Orden habitual cargado'); }
 function cronoAccionMoverMomento(actId, momId, dir){ return cronoAccionOrden(actId, function(act,cer){ return cronoMoverMomento(act,momId,dir,cer); }); }
 function cronoAccionMoverItem(actId, itId, dir){ return cronoAccionOrden(actId, function(act,cer){ return cronoMoverItem(act,itId,dir,cer); }); }
+function cronoAccionDividir(actId, itId){
+  var it=cronoItem(itId); if(!it) return; var c=cronoCancion(it.cancionId);
+  if(!confirm('¿Dividir acá? "'+(c?c.titulo:'Esta canción')+'" y las que siguen pasan a otro momento justo debajo. Así se puede ubicar algo (por ejemplo un Momento especial) entre las dos partes.')) return;
+  return cronoAccionOrden(actId, function(act,cer){ return cronoDividirMomento(act,itId,cer); }, '✅ Momento dividido');
+}
+function cronoAccionUnir(actId, momId){
+  var ant=cronoMomentoUnible(actId, momId); if(!ant) return;
+  if(!confirm('¿Unir con el "'+ant.nombre+'" anterior? Sus canciones pasan al final de ese momento'+(cronoMomentosAct(actId).some(function(m){ return m.origen==='especial'; })?' (lo que esté en el medio queda después)':'')+'.')) return;
+  return cronoAccionOrden(actId, function(act,cer){ return cronoUnirMomento(act,momId,cer); }, '✅ Momentos unidos');
+}
 function cronoAccionQuitarMomento(actId, momId){
   var m=cronoMomento(momId); if(!m) return;
   if(m.origen==='especial'){ alert('"'+m.nombre+'" es un Momento especial de Pastoral: se quita desde el recuadro del encuentro en la Agenda. Acá se puede mover y ponerle la hora.'); return; }

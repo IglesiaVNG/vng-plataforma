@@ -441,12 +441,25 @@ import { initializeApp } from 'https://www.gstatic.com/firebasejs/10.12.0/fireba
 import { getFirestore, doc, getDoc, setDoc, runTransaction, onSnapshot } from 'https://www.gstatic.com/firebasejs/10.12.0/firebase-firestore.js';
 import { getAuth, signInAnonymously } from 'https://www.gstatic.com/firebasejs/10.12.0/firebase-auth.js';
 
-// Detect environment: PROD only if exact production URL, everything else = DEV
+// Detect environment: PROD only if exact production URL; DEMO only if exact demo URL; everything else = DEV
+// ── Bloque DEMO (15/12/26, ver claude/Traspaso_Demo_App_Ministerial.md) — NO borrar ni cambiar sin coordinar ──
+// La Demo usa OTRO proyecto de Firebase ("app-ministerial-demo"), su colección 'demo' y su propia clave de App Check.
+// Cualquier otra dirección sigue exactamente igual que antes (PROD 'vng' / DEV 'vng_dev' en vng-plataforma).
 const _PROD_HOSTS = ['vng-plataforma.vercel.app', 'iglesiavng.vercel.app'];
+const _DEMO_HOSTS = ['app-ministerial-demo.vercel.app'];
 const _isProd = _PROD_HOSTS.includes(window.location.hostname);
-const VNG_COL = _isProd ? 'vng' : 'vng_dev';
+const _isDemo = _DEMO_HOSTS.includes(window.location.hostname);
+const VNG_COL = _isDemo ? 'demo' : (_isProd ? 'vng' : 'vng_dev');
+window.VNG_ES_DEMO = _isDemo;
 
-const firebaseConfig = {
+const firebaseConfig = _isDemo ? {
+  apiKey: "AIzaSyDthW3wkYRm10dt73H38F6xwuvo0J1ZEYg",
+  authDomain: "app-ministerial-demo.firebaseapp.com",
+  projectId: "app-ministerial-demo",
+  storageBucket: "app-ministerial-demo.firebasestorage.app",
+  messagingSenderId: "687562815034",
+  appId: "1:687562815034:web:5126adb5f4f6f0ecea2703"
+} : {
   apiKey: "AIzaSyCuyEMfRh_It13tBv71itzXW_OT1kliGMY",
   authDomain: "vng-plataforma.firebaseapp.com",
   projectId: "vng-plataforma",
@@ -454,6 +467,9 @@ const firebaseConfig = {
   messagingSenderId: "146170505190",
   appId: "1:146170505190:web:0e3f37573da35cab7ad827"
 };
+// Clave de sitio pública de App Check: la de la iglesia ("VNG App Check") o la de la Demo ("Demo App Check", 14/12/26)
+const _APP_CHECK_KEY = _isDemo ? '6LeeqUcuAAAAAH1WD0fiuyFe5vhSY-SsjTNfR36e' : '6LdzmysuAAAAAOAwT2xLNSODe1e9DQvutZQGFZHw';
+// ── fin bloque DEMO ──
 
 const fbApp = initializeApp(firebaseConfig);
 
@@ -466,7 +482,7 @@ try {
   const { initializeAppCheck, ReCaptchaEnterpriseProvider, getToken } =
     await import('https://www.gstatic.com/firebasejs/10.12.0/firebase-app-check.js');
   const appCheck = initializeAppCheck(fbApp, {
-    provider: new ReCaptchaEnterpriseProvider('6LdzmysuAAAAAOAwT2xLNSODe1e9DQvutZQGFZHw'),
+    provider: new ReCaptchaEnterpriseProvider(_APP_CHECK_KEY),
     isTokenAutoRefreshEnabled: true
   });
   console.log('Firebase: App Check iniciado');
@@ -1052,7 +1068,7 @@ console.log('Firebase: initialized OK');
 // IMPORTANTE: cambiar este valor cada vez que se publique una versión nueva del archivo
 // (alcanza con la fecha; si se publica más de una vez el mismo día, agregar una letra/número).
 // Sin este cambio, la app no se da cuenta de que hay una versión más nueva dando vueltas.
-const APP_VERSION = '2026-08-24-zzzzzz7';
+const APP_VERSION = '2026-08-24-zzzzzz8';
 window._vngUpdating = false;
 async function fbCheckVersion(){
   try{
@@ -17795,10 +17811,11 @@ function buildNuevosHTML(){
 
     <!-- Filtros -->
     <div class="nav" style="margin-bottom:.75rem">
-      <button class="nav-btn active" id="nv-btn-nuevos" onclick="nvSetFiltro('nuevos',this)">🌱 Nuevos</button>
+      <button class="nav-btn active" id="nv-btn-nuevos" onclick="nvSetFiltro('nuevos',this)">🌱 1. Personas Nuevas</button>
+      ${cronoPuedeVerInvolucradosConexion()?`<button class="nav-btn" id="nv-btn-inv" onclick="nvSetFiltro('involucrados',this)">🤝 2. Involucrados</button>`:''}
+      <button class="nav-btn" id="nv-btn-dash" onclick="nvSetFiltro('dashboard',this)">📊 3. Dashboard</button>
+      <button class="nav-btn" id="nv-btn-camp" onclick="nvSetFiltro('campana',this)">🌳 4. Campañas</button>
       <button class="nav-btn" id="nv-btn-hist" onclick="nvSetFiltro('historico',this)">📁 Histórico</button>
-      <button class="nav-btn" id="nv-btn-dash" onclick="nvSetFiltro('dashboard',this)">📊 Dashboard</button>
-      <button class="nav-btn" id="nv-btn-camp" onclick="nvSetFiltro('campana',this)">🌳 Campaña</button>
     </div>
 
     <div id="nv-list-section">
@@ -17844,6 +17861,7 @@ function buildNuevosHTML(){
     <aside id="nv-ficha" style="display:none"></aside>
 
     <!-- Dashboard de análisis (fecha de Alta/Ingreso) -->
+    <div id="nv-involucrados-section" style="display:none"></div>
     <div id="nv-dashboard-section" style="display:none">
       <div style="background:#fff;border:1px solid #E5E7EB;border-radius:12px;padding:12px 16px;box-shadow:0 2px 12px rgba(0,0,0,0.12);margin-bottom:1rem">
         <div style="font-size:12px;color:#6B7280;margin-bottom:10px">Analiza a todas las personas por su fecha de Alta/Ingreso (QR, Link o carga manual), sin importar su condición actual.</div>
@@ -19785,6 +19803,17 @@ function nvSetFiltro(filtro, btn){
   const listSection=document.getElementById('nv-list-section');
   const dashSection=document.getElementById('nv-dashboard-section');
   const campSection=document.getElementById('nv-campana-section');
+  // zzzzzz8: 2. Involucrados (se arma al entrar y se vacía al salir, para que el Cronograma no dibuje en una pestaña oculta)
+  const invSection=document.getElementById('nv-involucrados-section');
+  if(invSection){ if(filtro==='involucrados'){ invSection.style.display='block'; } else { invSection.style.display='none'; invSection.innerHTML=''; if(typeof cronoUI!=='undefined'&&cronoUI) cronoUI.ambito='adoracion'; } }
+  if(filtro==='involucrados'){
+    if(listSection) listSection.style.display='none';
+    if(dashSection) dashSection.style.display='none';
+    if(campSection) campSection.style.display='none';
+    nvFichaCerrar();
+    nvAbrirInvolucrados();
+    return;
+  }
   if(filtro==='dashboard'){
     if(listSection) listSection.style.display='none';
     if(dashSection) dashSection.style.display='block';
@@ -25161,7 +25190,8 @@ async function boot(){
   try{
     // Show DEV badge if in development environment
     const _PROD = ['vng-plataforma.vercel.app','iglesiavng.vercel.app'];
-    const _isDev = !_PROD.includes(window.location.hostname);
+    const _DEMO = ['app-ministerial-demo.vercel.app']; // la Demo no es DEV: sin cartel "MODO DESARROLLO"
+    const _isDev = !_PROD.includes(window.location.hostname) && !_DEMO.includes(window.location.hostname);
     if(_isDev){
       const badge=document.getElementById('dev-badge');
       if(badge) badge.style.display='inline';
@@ -25565,6 +25595,110 @@ function cronoPropAdoracionId(){
   return p?p.id:null;
 }
 function cronoTareaEsAdoracion(p){ var a=cronoPropAdoracionId(); return a!==null&&cronoMismoId(cronoPropositoDeTarea(p),a); }
+// zzzzzz8 (Etapa 2, decidido con Marito 15/12): tareas de Conexión = las del Área de servicio cuyo nombre empieza con "Conexión"
+// (Anfitriones, Mesa de Conexión, Recepción). Las asignan quienes tengan crono_asignar_conexion (Coord. Conexión).
+function cronoTareaEsConexion(p){ if(!p||p.respTipo!=='area') return false; var a=cronoArea(p.respId); return !!(a&&normName(a.nombre).indexOf('conexi')===0); }
+// zzzzzz8: tareas que son SOLO una asignación (sin Acepto ni Pedir un cambio): las pastorales y las de Conexión.
+// Queda preparado por tarea: p.aceptacion 'si' | 'no' (sin pantalla todavía; vacío = según el tipo de tarea).
+function cronoTareaSinAceptacion(p){
+  if(!p) return false;
+  if(p.aceptacion==='no') return true;
+  if(p.aceptacion==='si') return false;
+  return cronoTareaEsPastoral(p)||cronoTareaEsConexion(p);
+}
+// Ámbito de la pantalla de Involucrados: 'adoracion' (menú Adoración) o 'conexion' (Conexión → 2. Involucrados)
+function cronoAmbito(){ return (typeof cronoUI!=='undefined'&&cronoUI&&cronoUI.ambito==='conexion')?'conexion':'adoracion'; }
+function cronoTareasConexion(actId){
+  return cronoTareasOrdenadas().filter(function(p){
+    if(!cronoTareaEsConexion(p)) return false;
+    var enPlantilla=(p.plantillas||[]).indexOf('celebracion')>=0&&p.activo!==false;
+    return enPlantilla||(actId&&cronoAsigsAct(actId).some(function(a){ return cronoMismoId(a.puestoId,p.id); }));
+  });
+}
+function cronoTareasAmbito(actId){ return cronoAmbito()==='conexion'?cronoTareasConexion(actId):cronoTareasAdoracion(actId); }
+function cronoSoyDelEquipoConexion(){
+  try{ if(!S.crono) cronoCargarLS(); return cronoTareasOrdenadas().some(function(p){ return cronoTareaEsConexion(p)&&cronoSoyDelEquipoDeTarea(p); }); }catch(e){ return false; }
+}
+function cronoPuedeVerInvolucradosConexion(){
+  try{ return isSuperAdmin()||canScreen('crono_asignar_conexion')||cronoSoyDelEquipoConexion(); }catch(e){ return false; }
+}
+// zzzzzz8 (decidido con Marito 15/12): Recepción se asigna por GRUPO (Grupos de Vida y Comunidades NG activos, varios).
+// La asignación lleva grupoId + grupoTipo ('gdv'|'ng') en lugar de personaId (mismo gdv_crono_asig, sin claves nuevas).
+function cronoTareaEsPorGrupo(p){
+  if(!p||!cronoTareaEsConexion(p)) return false;
+  return p.porGrupo===true||String(p.id)==='cp_recepcion'||normName(p.nombre)==='recepcion';
+}
+function cronoAsigEsGrupo(a){ return !!(a&&a.grupoId!==undefined&&a.grupoId!==null&&a.grupoId!==''); }
+function cronoGrupoDe(tipo, id){
+  var l=tipo==='ng'?(S.ngComunidades||[]):(S.groups||[]);
+  return l.find(function(g){ return g&&cronoMismoId(g.id,id); })||null;
+}
+function cronoGrupoResponsables(tipo, g){
+  if(!g) return [];
+  return tipo==='ng'?(g.liderIds||[]).slice():[g.facId,g.facId2].filter(function(x){ return x!==undefined&&x!==null&&x!==''; });
+}
+function cronoGrupoNombreCorto(tipo, g, nombreGuardado){
+  var n=g?String(g.name||''):String(nombreGuardado||'');
+  if(tipo==='ng') return /^comunidad/i.test(n)?n:'Comunidad '+n;
+  return /^grupo/i.test(n)?n:'Grupo '+n;
+}
+// "Grupo 2 (Fac. Ana Pérez)" / "Comunidad Kids (Líder Juan Díaz)"
+function cronoGrupoTxt(tipo, id, nombreGuardado){
+  var g=cronoGrupoDe(tipo, id), base=cronoGrupoNombreCorto(tipo, g, nombreGuardado);
+  if(!g) return base+' (grupo borrado)';
+  var rs=cronoGrupoResponsables(tipo, g).map(function(x){ var m=cronoMiembro(x); return m?fullName(m):''; }).filter(Boolean);
+  return base+(rs.length?' ('+(tipo==='ng'?'Líder':'Fac.')+' '+rs.join(', ')+')':'')+(g.estado==='Inactivo'?' ⚠️ inactivo':'');
+}
+// Grupos que se pueden elegir: activos, ordenados (GdV primero)
+function cronoGruposElegibles(){
+  var nat=function(a,b){ return String(a.name||'').localeCompare(String(b.name||''),'es',{numeric:true}); };
+  var gdv=(S.groups||[]).filter(function(g){ return g&&g.estado!=='Inactivo'; }).sort(nat).map(function(g){ return {tipo:'gdv', g:g}; });
+  var ng=(S.ngComunidades||[]).filter(function(g){ return g&&g.estado!=='Inactivo'; }).sort(nat).map(function(g){ return {tipo:'ng', g:g}; });
+  return gdv.concat(ng);
+}
+// ¿Soy responsable (Facilitador/a o Líder NG) del grupo de esta asignación? → la veo en Mis tareas
+function cronoSoyResponsableGrupo(a, me){
+  if(!cronoAsigEsGrupo(a)||me===null||me===undefined) return false;
+  return cronoGrupoResponsables(a.grupoTipo, cronoGrupoDe(a.grupoTipo, a.grupoId)).some(function(x){ return cronoMismoId(x,me); });
+}
+// Conexión en el Orden (decidido 15/12): líneas de SOLO LECTURA, no son momentos.
+// Anfitriones y Recepción antes de Bienvenida; Mesa de Conexión después de la Canción final (si no están, al principio / al final).
+function cronoOrdenConConexion(act, moms){
+  var out=moms.map(function(m){ return {tipo:'mom', m:m}; });
+  if(!act||!moms.length||act.cancelado) return out;
+  var tareas=cronoTareasConexion(act.actId); if(!tareas.length) return out;
+  var linea=function(p){
+    var as=cronoAsigsTarea(act.actId, p.id);
+    var esMesa=String(p.id)==='cp_mesa'||normName(p.nombre).indexOf('mesa')===0;
+    return {tipo:'cx', p:p, mesa:esMesa, icono:cronoTareaEsPorGrupo(p)?'🏠':'🤝', nombre:p.nombre,
+      txt:as.map(function(a){ return cronoNombreAsig(a); }).join(', ')};
+  };
+  var ls=tareas.map(linea), antes=ls.filter(function(l){ return !l.mesa; }), despues=ls.filter(function(l){ return l.mesa; });
+  var iB=moms.findIndex(function(m){ return normName(m.nombre).indexOf('bienvenida')>=0; });
+  var iF=-1; moms.forEach(function(m,i){ var n=normName(m.nombre); if(n.indexOf('final')>=0&&n.indexOf('cancion')>=0) iF=i; });
+  var res=[];
+  out.forEach(function(e,i){
+    if(i===(iB<0?0:iB)) res=res.concat(antes);
+    res.push(e);
+    if(i===(iF<0?out.length-1:iF)) res=res.concat(despues);
+  });
+  return res;
+}
+// Para la pantalla de UNA celebración (que recorre los momentos con su índice): líneas de Conexión antes/después de cada momento
+function cronoCxPorMomento(act, moms){
+  var r={antes:{}, despues:{}}, pend=[], ult=null;
+  cronoOrdenConConexion(act, moms).forEach(function(e){
+    if(e.tipo==='cx'){ if(ult&&e.mesa) (r.despues[ult]=r.despues[ult]||[]).push(e); else pend.push(e); return; }
+    if(pend.length){ r.antes[e.m.id]=(r.antes[e.m.id]||[]).concat(pend); pend=[]; }
+    ult=e.m.id;
+  });
+  if(pend.length&&ult) r.despues[ult]=(r.despues[ult]||[]).concat(pend);
+  return r;
+}
+function cronoCxLineaHtml(l, chico){
+  return '<div style="font-size:'+(chico?'12.5px':'13px')+';background:#DCFCE7;color:#166534;border-radius:8px;padding:'+(chico?'2px 7px':'5px 10px')+';margin:'+(chico?'2px 0':'0 0 12px')+'">'
+    +l.icono+' <b>'+cronoEsc(l.nombre)+'</b> — '+(l.txt?cronoEsc(l.txt):'<span style="color:#6B7280">a confirmar</span>')+' <span style="font-size:11px;color:#4B5563">(Conexión)</span></div>';
+}
 function cronoTareasOrdenadas(){ return (S.crono.puestos||[]).filter(Boolean).slice().sort(function(a,b){ return (Number(a.orden)||0)-(Number(b.orden)||0); }); }
 function cronoTarea(id){ return (S.crono.puestos||[]).find(function(p){ return p&&cronoMismoId(p.id,id); })||null; }
 // Tareas que se ven en Adoración: solo las de su Propósito (Conexión y las pastorales llegan en sus etapas)
@@ -25616,6 +25750,7 @@ function cronoLideraProposito(pid){
 function cronoPuedeAsignarTarea(p){
   if(!p) return false;
   if(isSuperAdmin()) return true;
+  if(cronoTareaEsConexion(p)) return canEjecutar('crono_asignar_conexion'); // zzzzzz8: Conexión, por la matriz
   if(!cronoTareaEsAdoracion(p)) return false; // 1.1: solo Adoración
   if(!canEjecutar('crono_asignar_adoracion')) return false;
   var lp=(typeof funcLiderPropositoId==='function')?funcLiderPropositoId():null;
@@ -25721,6 +25856,7 @@ function cronoAvisarError(e){
   else if(cod==='CRONO_ESP_TITULO') alert('Escribí el título de cada momento especial (o quitalo). No se guardó nada.');
   else if(cod==='CRONO_SIN_TAREA') alert((e.message||'Falta una tarea en el catálogo del Cronograma.')+' No se guardó nada.');
   else if(cod==='CRONO_DIVIDIR') alert((e.message||'No se pudo dividir o unir el momento.')+' No se guardó nada.');
+  else if(cod==='CRONO_GRUPO_YA') alert((e.message||'Ese grupo ya está asignado.')+' No se guardó nada.');
   else alert('No se pudo guardar en la nube. No se cambió nada. Verificá tu conexión e intentá de nuevo.');
 }
 // Validación contra la nube: el pedido tiene que seguir pendiente (si otro lo resolvió primero, gana el primero)
@@ -25765,7 +25901,7 @@ var CRONO_ESTADOS={
 };
 function cronoEstadoAsig(a){
   // zzzzzz5: las tareas pastorales (Mensaje, Anuncios, Especiales) son solo una asignación: no se aceptan ni se piden cambios
-  if(a&&cronoTareaEsPastoral(cronoTarea(a.puestoId))) return 'asignado';
+  if(a&&cronoTareaSinAceptacion(cronoTarea(a.puestoId))) return 'asignado'; // zzzzzz8: también Conexión
   if(cronoPedidoAbierto(a.id)) return 'pidio';
   var ac=cronoAceptDe(a.id);
   if(ac) return ac.por==='persona'?'acepto':'lider';
@@ -25774,6 +25910,7 @@ function cronoEstadoAsig(a){
 function cronoSinCambio(a){ return cronoPedidosDe(a.id).some(function(p){ return p.estado==='sin_cambio'; }); }
 function cronoNombreAsig(a){
   if(!a) return '';
+  if(cronoAsigEsGrupo(a)) return cronoGrupoTxt(a.grupoTipo, a.grupoId, a.nombre); // zzzzzz8: Recepción por grupo
   if(a.personaId!==null&&a.personaId!==undefined&&a.personaId!==''){ var m=cronoMiembro(a.personaId); return m?fullName(m):(a.nombre||'(persona borrada)'); }
   return (a.nombreLibre||a.nombre||'')+' (invitado)';
 }
@@ -25907,7 +26044,16 @@ function openAdoracion(){
   document.getElementById('app-topbar-title').textContent='🎵 Adoración';
   document.getElementById('app-topbar-user').textContent=currentUser.name;
   document.getElementById('app-content').innerHTML='<div class="gdv-app" id="crono-content"></div>';
-  cronoUI.pantalla='involucrados'; cronoUI.vista='prox4'; cronoUI.offset=0;
+  cronoUI.ambito='adoracion'; cronoUI.pantalla='involucrados'; cronoUI.vista='prox4'; cronoUI.offset=0;
+  cronoRender();
+  cronoEscucharEnVivo();
+}
+// zzzzzz8: Conexión → 2. Involucrados (mismo motor que Adoración, con las tareas de Conexión)
+function nvAbrirInvolucrados(){
+  var sec=document.getElementById('nv-involucrados-section'); if(!sec) return;
+  cronoCargarLS();
+  sec.innerHTML='<div id="crono-content"></div>';
+  cronoUI.ambito='conexion'; cronoUI.pantalla='involucrados'; cronoUI.vista='prox4'; cronoUI.offset=0;
   cronoRender();
   cronoEscucharEnVivo();
 }
@@ -25968,10 +26114,11 @@ function cronoRenderInvolucrados(){
   var el=document.getElementById('crono-content'); if(!el) return;
   var cfg=cronoConfig(), v=cronoActividadesVista();
   cronoUI.acts={}; v.lista.forEach(function(a){ cronoUI.acts[a.actId]=a; });
-  var h=cronoTabsHtml('involucrados')+'<div style="display:flex;flex-wrap:wrap;align-items:center;gap:8px;margin-bottom:10px">'
-    +'<div style="'+CRONO_TIT+';margin-right:auto">1. Involucrados Actividades</div>';
-  if(canCronoAltaEventos()) h+=cronoBtn('📅 Alta de Eventos',"cronoAltaAbrir()");
-  if(canCronoConfig()) h+=cronoBtn('⚙️ Tareas',"cronoIr('tareas')");
+  var cx=cronoAmbito()==='conexion';
+  var h=(cx?'':cronoTabsHtml('involucrados'))+'<div style="display:flex;flex-wrap:wrap;align-items:center;gap:8px;margin-bottom:10px">'
+    +'<div style="'+CRONO_TIT+';margin-right:auto">'+(cx?'2. Involucrados — Anfitriones, Mesa de Conexión y Recepción':'1. Involucrados Actividades')+'</div>';
+  if(!cx&&canCronoAltaEventos()) h+=cronoBtn('📅 Alta de Eventos',"cronoAltaAbrir()");
+  if(!cx&&canCronoConfig()) h+=cronoBtn('⚙️ Tareas',"cronoIr('tareas')");
   h+='</div>';
   // Selector de vista
   var vs=[['prox4','Próximos 4'],['semana','Semana'],['mes','Mes']];
@@ -25982,17 +26129,17 @@ function cronoRenderInvolucrados(){
   if(cronoUI.vista!=='prox4') h+=cronoBtn('◀','cronoMover(-1)')+cronoBtn('▶','cronoMover(1)');
   h+='<span style="font-size:13px;'+CRONO_SUB+';font-weight:600;margin-left:6px">'+cronoEsc(v.titulo)+'</span></div>';
   if(!(cfg.eventosCelebracion||[]).length&&!(cfg.eventosActividad||[]).length){
-    h+='<div style="'+CRONO_CARD+';color:#6B7280;font-size:13px">Todavía no hay eventos elegidos.'+(canCronoAltaEventos()?' Usá <b>📅 Alta de Eventos</b> para elegir las celebraciones y los eventos de la Agenda.':'')+'</div>';
+    h+='<div style="'+CRONO_CARD+';color:#6B7280;font-size:13px">Todavía no hay eventos elegidos.'+(cx?' Los elige Adoración en <b>📅 Alta de Eventos</b>.':canCronoAltaEventos()?' Usá <b>📅 Alta de Eventos</b> para elegir las celebraciones y los eventos de la Agenda.':'')+'</div>';
     el.innerHTML=h; return;
   }
-  if(cronoPropAdoracionId()===null) h+='<div style="'+CRONO_CARD+';background:#FEF2F2;color:#991B1B;font-size:13px">⚠️ No se encontró el Propósito de Adoración. '+(canCronoConfig()?'Elegilo en ⚙️ Tareas.':'Avisale al Super Admin.')+'</div>';
+  if(!cx&&cronoPropAdoracionId()===null) h+='<div style="'+CRONO_CARD+';background:#FEF2F2;color:#991B1B;font-size:13px">⚠️ No se encontró el Propósito de Adoración. '+(canCronoConfig()?'Elegilo en ⚙️ Tareas.':'Avisale al Super Admin.')+'</div>';
   if(!v.lista.length){ h+='<div style="'+CRONO_CARD+';color:#6B7280;font-size:13px">No hay actividades en este período.</div>'; el.innerHTML=h; return; }
   h+='<div style="display:grid;grid-template-columns:repeat(auto-fill,minmax(320px,1fr));gap:12px">'+v.lista.map(cronoCardAct).join('')+'</div>';
   el.innerHTML=h;
 }
 function cronoCardAct(act){
   if(act.cancelado) return cronoCardCancelada(act);
-  var tareas=cronoTareasAdoracion(act.actId), cerrada=cronoActCerrada(act.fecha), res=cronoResumenAct(act, tareas);
+  var tareas=cronoTareasAmbito(act.actId), cerrada=cronoActCerrada(act.fecha), res=cronoResumenAct(act, tareas);
   var h='<div style="'+CRONO_CARD+';margin-bottom:0;'+(cerrada?'opacity:.85;':'')+'">';
   h+='<div style="display:flex;justify-content:space-between;gap:6px;align-items:flex-start">'
     +'<div><div style="font-weight:700;color:#1F4E79">'+cronoEsc(celebFechaTxt(act.fecha))+(act.horario?' · '+cronoEsc(act.horario):'')+'</div>'
@@ -26003,8 +26150,9 @@ function cronoCardAct(act){
   if(res.faltan) partes.push('<span style="color:#B91C1C;font-weight:700">Faltan '+res.faltan+'</span>');
   if(res.sinAceptar) partes.push('<span style="color:#92400E">'+res.sinAceptar+' sin aceptar</span>');
   if(res.pedidos) partes.push('<span style="color:#991B1B">🔁 '+res.pedidos+' pedido'+(res.pedidos>1?'s':'')+'</span>');
-  h+='<div style="font-size:12px;margin:6px 0 8px">'+(partes.length?partes.join(' · '):'<span style="color:#166534">✅ Todo asignado y aceptado</span>')+'</div>';
-  if(!tareas.length) h+='<div style="font-size:12.5px;color:#6B7280">No hay tareas de Adoración en el catálogo.</div>';
+  var todoSinAcept=tareas.length&&tareas.every(cronoTareaSinAceptacion);
+  h+='<div style="font-size:12px;margin:6px 0 8px">'+(partes.length?partes.join(' · '):'<span style="color:#166534">✅ Todo asignado'+(todoSinAcept?'':' y aceptado')+'</span>')+'</div>';
+  if(!tareas.length) h+='<div style="font-size:12.5px;color:#6B7280">No hay tareas de '+(cronoAmbito()==='conexion'?'Conexión':'Adoración')+' en el catálogo.</div>';
   tareas.forEach(function(p){
     var as=cronoAsigsTarea(act.actId, p.id), puede=cronoPuedeAsignarTarea(p);
     var editable=!cerrada||cronoPuedeEditarCerrada();
@@ -26024,7 +26172,7 @@ function cronoCardAct(act){
     if(!as.length) h+='<span style="font-size:12px;color:'+(p.obligatorio?'#B91C1C':'#9CA3AF')+'">'+(p.obligatorio?'Falta':'—')+'</span>';
     var puedeAgregar=puede&&editable&&(p.cantidad==='varias'||!as.length);
     if(puedeAgregar) h+='<button class="btn btn-sm" title="Asignar" style="padding:2px 9px" onclick="cronoAbrirAsignar(\''+cronoEsc(act.actId)+'\',\''+cronoEsc(p.id)+'\')">＋</button>';
-    else if(!puede&&!cerrada&&cronoSoyDelEquipoDeTarea(p)) h+='<button class="btn btn-sm" title="Pedir un cambio en esta tarea" style="padding:2px 8px" onclick="cronoAbrirPedido(\''+cronoEsc(act.actId)+'\',\''+cronoEsc(p.id)+'\',null)">🔁</button>';
+    else if(!puede&&!cerrada&&!cronoTareaSinAceptacion(p)&&cronoSoyDelEquipoDeTarea(p)) h+='<button class="btn btn-sm" title="Pedir un cambio en esta tarea" style="padding:2px 8px" onclick="cronoAbrirPedido(\''+cronoEsc(act.actId)+'\',\''+cronoEsc(p.id)+'\',null)">🔁</button>';
     h+='</div>';
     if(p.cantidad!=='varias'&&as.length>1) h+='<div style="font-size:11.5px;color:#B91C1C;margin-top:2px">⚠️ Esta tarea tiene '+as.length+' personas; elegí una.</div>';
     cronoPedidosTareaSinAsig(act.actId, p.id).forEach(function(ped){
@@ -26090,6 +26238,7 @@ async function cronoAbrirAsignar(actId, puestoId, modo){
   if(!cronoPuedeAsignarTarea(p)){ alert('No tenés permiso para asignar esta tarea.'); return; }
   var cer=await cronoChequearCierre(act); if(!cer) return;
   modo=modo||{};
+  if(cronoTareaEsPorGrupo(p)) return cronoAbrirAsignarGrupo(act, p, cer); // zzzzzz8: Recepción por grupo
   var as=cronoAsigsTarea(actId, puestoId);
   if(!modo.pedidoId&&!modo.reemplazar&&p.cantidad!=='varias'&&as.length){
     if(!confirm('"'+p.nombre+'" es de una persona y ya está '+cronoNombreAsig(as[0])+'. ¿Querés reemplazarla?')) return;
@@ -26156,6 +26305,58 @@ function cronoConfirmarEleccion(sel, origen){
   return cronoEjecutar(function(){ return cronoAsignar(ctx.act, ctx.p, sel, origen, reemplazar, ctx.cer); }, '✅ Asignado');
 }
 
+// ── zzzzzz8: Recepción por grupo — Grupos de Vida y Comunidades NG activos, se pueden elegir varios a la vez ──
+function cronoAbrirAsignarGrupo(act, p, cer){
+  _cronoAsignarCtx={act:act, p:p, modo:{}, cer:cer};
+  var ya=cronoAsigsTarea(act.actId, p.id).filter(cronoAsigEsGrupo);
+  var libres=cronoGruposElegibles().filter(function(x){ return !ya.some(function(a){ return a.grupoTipo===x.tipo&&cronoMismoId(a.grupoId,x.g.id); }); });
+  var b='<div style="font-size:12.5px;color:#6B7280;margin-bottom:8px">'+cronoEsc(cronoActTitulo(act))+'</div>';
+  if(ya.length) b+='<div style="font-size:12.5px;margin-bottom:8px">Ya asignados: <b>'+cronoEsc(ya.map(cronoNombreAsig).join(' · '))+'</b></div>';
+  var sec=function(tit, l){
+    if(!l.length) return '';
+    return '<div style="font-weight:700;font-size:13px;margin:8px 0 4px">'+tit+'</div>'+l.map(function(x){
+      return '<label style="display:flex;align-items:center;gap:8px;padding:4px 2px;font-size:13px;cursor:pointer">'
+        +'<input type="checkbox" class="crono-grp-cb" data-tipo="'+x.tipo+'" value="'+cronoEsc(String(x.g.id))+'" style="width:auto;margin:0">'
+        +cronoEsc(cronoGrupoTxt(x.tipo, x.g.id))+'</label>';
+    }).join('');
+  };
+  if(!libres.length) b+='<div style="font-size:12.5px;color:#9CA3AF">No quedan Grupos de Vida ni Comunidades activos para elegir.</div>';
+  else b+=sec('🏠 Grupos de Vida', libres.filter(function(x){ return x.tipo==='gdv'; }))+sec('🧒 Comunidades de Nueva Generación', libres.filter(function(x){ return x.tipo==='ng'; }))
+    +'<div style="display:flex;justify-content:flex-end;margin-top:10px"><button class="btn btn-primary btn-sm" onclick="cronoConfirmarGrupos()">Asignar</button></div>';
+  cronoModal('Asignar · '+cronoEsc(p.nombre), b);
+}
+function cronoConfirmarGrupos(){
+  var ctx=_cronoAsignarCtx; if(!ctx) return;
+  var sels=[].slice.call(document.querySelectorAll('.crono-grp-cb:checked')).map(function(cb){ return {tipo:cb.getAttribute('data-tipo'), id:cb.value}; });
+  if(!sels.length){ alert('Elegí al menos un Grupo de Vida o una Comunidad.'); return; }
+  return cronoEjecutar(function(){ return cronoAsignarGrupos(ctx.act, ctx.p, sels, ctx.cer); }, '✅ Asignado');
+}
+// Todo en una operación (cronoLote): una asignación y un evento de historial por grupo
+async function cronoAsignarGrupos(act, p, sels, cer){
+  if(!cronoTareaEsPorGrupo(p)) throw new Error('Esta tarea no se asigna por grupo');
+  var ya=cronoAsigsTarea(act.actId, p.id).filter(cronoAsigEsGrupo);
+  var ops=cronoOpAct(act), evs=[], nuevas=[];
+  sels.forEach(function(sel){
+    var g=cronoGrupoDe(sel.tipo, sel.id);
+    if(!g||g.estado==='Inactivo') return;
+    if(ya.concat(nuevas).some(function(a){ return a.grupoTipo===sel.tipo&&cronoMismoId(a.grupoId,g.id); })) return;
+    var nueva={id:cronoNuevoId('cr'), actId:act.actId, puestoId:p.id, especialId:null, personaId:null, grupoId:g.id, grupoTipo:sel.tipo,
+      nombre:cronoGrupoNombreCorto(sel.tipo, g), nombreLibre:'', origen:'grupo', vigente:true};
+    nuevas.push(nueva);
+    ops.push({clave:CRONO_K.asig, registro:nueva});
+    evs.push(cronoEv({accion:'asig_crear', entidad:CRONO_K.asig, entidadId:nueva.id, despues:{tarea:p.nombre, puestoId:p.id, persona:cronoNombreAsig(nueva), origen:'grupo'}}, act, cer));
+  });
+  if(!nuevas.length){ var e0=cronoErr('CRONO_GRUPO_YA'); e0.message='Esos grupos ya estaban asignados o no están activos.'; throw e0; }
+  // Contra la nube: si otra persona asignó el mismo grupo recién, no se duplica
+  var validarNube=function(docs){
+    var lst=[]; try{ lst=JSON.parse((docs.cronograma||{})[CRONO_K.asig]||'[]')||[]; }catch(x){}
+    var dup=nuevas.find(function(n){ return lst.some(function(a){ return a&&a.vigente!==false&&a.actId===n.actId&&String(a.puestoId)===String(n.puestoId)&&a.grupoTipo===n.grupoTipo&&String(a.grupoId)===String(n.grupoId); }); });
+    if(dup){ var e1=cronoErr('CRONO_GRUPO_YA'); e1.message=dup.nombre+' ya lo asignó otra persona recién.'; throw e1; }
+  };
+  await cronoLote(ops, evs, {antes:cronoValidarCierre(act, cer), validarNube:validarNube});
+  return nuevas;
+}
+
 // Detalle de una asignación: estado, quién asignó y las acciones según quién mira
 function cronoAbrirAsig(asigId){
   var a=cronoAsig(asigId); if(!a) return;
@@ -26181,9 +26382,9 @@ function cronoAbrirAsig(asigId){
     btns.push(cronoBtn('Resolver sin cambio',"cronoAccionResolverSin('"+cronoEsc(ped.id)+"')"));
   }
   if(ped&&cronoPuedeRetirar(ped)&&!cerrada) btns.push(cronoBtn('Retirar mi pedido',"cronoAccionRetirar('"+cronoEsc(ped.id)+"')"));
-  if(!ped&&!cerrada&&(esMia||(!puede&&cronoSoyDelEquipoDeTarea(p)))) btns.push(cronoBtn('🔁 Pedir un cambio',"cronoAbrirPedido('"+cronoEsc(a.actId)+"','"+cronoEsc(a.puestoId)+"','"+id+"')"));
+  if(!ped&&!cerrada&&!cronoTareaSinAceptacion(p)&&(esMia||(!puede&&cronoSoyDelEquipoDeTarea(p)))) btns.push(cronoBtn('🔁 Pedir un cambio',"cronoAbrirPedido('"+cronoEsc(a.actId)+"','"+cronoEsc(a.puestoId)+"','"+id+"')"));
   if(puede&&editable&&!ped){
-    btns.push(cronoBtn('↔️ Reemplazar',"cronoAbrirAsignar('"+cronoEsc(a.actId)+"','"+cronoEsc(a.puestoId)+"',{reemplazar:'"+id+"'})"));
+    if(!cronoAsigEsGrupo(a)) btns.push(cronoBtn('↔️ Reemplazar',"cronoAbrirAsignar('"+cronoEsc(a.actId)+"','"+cronoEsc(a.puestoId)+"',{reemplazar:'"+id+"'})"));
     btns.push(cronoBtn('🗑 Quitar',"cronoAccionQuitar('"+id+"')",'color:#B91C1C'));
   }
   b+='<div style="display:flex;flex-wrap:wrap;gap:6px;margin-top:12px">'+(btns.length?btns.join(''):'<span style="font-size:12px;color:#9CA3AF">Solo lectura.</span>')+'</div>';
@@ -26308,13 +26509,14 @@ function cronoAbrirHistorial(actId){
 // ── Compartir por WhatsApp (lo de Adoración): los opcionales vacíos no se muestran; los obligatorios vacíos dicen "a confirmar" ──
 function cronoTextoWA(act){
   if(act.cancelado) return '*'+cronoActTitulo(act)+'*\n❌ Cancelado: '+(act.cancelado.motivo||'');
-  var l=['*'+cronoActTitulo(act)+'*', '🎵 '+((cronoProposito(cronoPropAdoracionId())||{}).nombre||'Adoración')];
-  cronoTareasAdoracion(act.actId).forEach(function(p){
+  var cx=cronoAmbito()==='conexion';
+  var l=['*'+cronoActTitulo(act)+'*', cx?'🌱 Conexión':'🎵 '+((cronoProposito(cronoPropAdoracionId())||{}).nombre||'Adoración')];
+  cronoTareasAmbito(act.actId).forEach(function(p){
     var as=cronoAsigsTarea(act.actId, p.id);
     if(!as.length){ if(p.obligatorio) l.push('• '+p.nombre+': a confirmar'); return; }
     l.push('• '+p.nombre+': '+as.map(cronoNombreAsig).join(', '));
   });
-  return l.join('\n')+(typeof cronoTextoOrdenWA==='function'?cronoTextoOrdenWA(act):'');
+  return l.join('\n')+(!cx&&typeof cronoTextoOrdenWA==='function'?cronoTextoOrdenWA(act):'');
 }
 function cronoCompartirWA(actId){ window.open('https://wa.me/?text='+encodeURIComponent(cronoTextoWA(cronoActDe(actId))),'_blank'); }
 
@@ -26630,7 +26832,14 @@ function cronoMisTareasDatos(){
   var me=cronoMiMemberId(), hoy=cronoHoyBA(), uid=(typeof currentUser!=='undefined'&&currentUser)?currentUser.id:null;
   var items=[];
   if(me!==null) (S.crono.asig||[]).forEach(function(a){
-    if(!a||!cronoMismoId(a.personaId,me)) return;
+    if(!a) return;
+    // zzzzzz8: Recepción por grupo → la ve el Facilitador/a (GdV) o el Líder (NG) del grupo asignado
+    if(cronoAsigEsGrupo(a)){
+      if(a.vigente===false||!cronoSoyResponsableGrupo(a, me)) return;
+      var actG=cronoActActual(a.actId); if(!actG.fecha||actG.fecha<hoy) return;
+      items.push({tipo:'asig', a:a, act:actG}); return;
+    }
+    if(!cronoMismoId(a.personaId,me)) return;
     var act=cronoActActual(a.actId); if(!act.fecha||act.fecha<hoy) return;
     if(a.vigente===false){
       // reemplazada por un pedido con cambio: se informa el resultado
@@ -26850,6 +27059,7 @@ function cronoTareaEsPastoral(p){
 // Nombre de la tarea de una asignación: un Momento especial muestra su título
 function cronoTareaTxtAsig(a, p){
   if(a&&a.especialId){ var e=(S.crono.especiales||[]).find(function(x){ return x&&x.id===a.especialId; }); if(e) return 'Especial: '+(e.titulo||''); }
+  if(cronoAsigEsGrupo(a)) return ((p&&p.nombre)||'(tarea)')+' · '+cronoGrupoNombreCorto(a.grupoTipo, cronoGrupoDe(a.grupoTipo,a.grupoId), a.nombre); // zzzzzz8
   return (p&&p.nombre)||'(tarea)';
 }
 function renderHomeCronoMisTareas(){
@@ -26871,7 +27081,7 @@ function renderHomeCronoMisTareas(){
         h+='<div style="display:flex;flex-wrap:wrap;align-items:center;gap:6px"><b>'+cronoEsc(cronoTareaTxtAsig(it.a,p))+'</b> '+cronoBadge(est);
         if(!cerr&&est==='pendiente') h+=cronoBtn('✅ Acepto',"cronoAccionAceptar('"+id+"','persona')",'background:#16A34A;color:#fff;border-color:#16A34A');
         // zzzzzz4: las tareas pastorales (Mensaje, Anuncios, Especiales) se aceptan; los cambios se hablan con los Pastores
-        if(!cerr&&!ped&&!cronoTareaEsPastoral(p)) h+=cronoBtn('🔁 Pedir un cambio',"cronoAbrirPedido('"+cronoEsc(it.a.actId)+"','"+cronoEsc(it.a.puestoId)+"','"+id+"')");
+        if(!cerr&&!ped&&!cronoTareaSinAceptacion(p)) h+=cronoBtn('🔁 Pedir un cambio',"cronoAbrirPedido('"+cronoEsc(it.a.actId)+"','"+cronoEsc(it.a.puestoId)+"','"+id+"')");
         if(!cerr&&ped&&cronoPuedeRetirar(ped)) h+=cronoBtn('Retirar mi pedido',"cronoAccionRetirar('"+cronoEsc(ped.id)+"')");
         h+='</div>';
         cronoPedidosDe(it.a.id).filter(function(x){ return x.estado==='sin_cambio'; }).forEach(function(x){
@@ -27056,6 +27266,7 @@ function cronoMensajeTxt(act){
 function cronoPersonasAct(actId){
   var v={}, out=[];
   cronoAsigsAct(actId).forEach(function(a){
+    if(cronoAsigEsGrupo(a)) return; // zzzzzz8
     var k=a.personaId!=null&&a.personaId!==''?'p'+a.personaId:'n'+a.nombreLibre;
     if(v[k]) return; v[k]=1; out.push({personaId:a.personaId, nombre:cronoNombreAsig(a).replace(/ \(invitado\)$/,'')});
   });
@@ -27264,8 +27475,9 @@ function cronoRenderOrdenLista(){
     if(act.cancelado) return c+'<div style="font-size:12.5px;font-weight:700;color:#991B1B;margin-top:6px">❌ Cancelado: '+cronoEsc(act.cancelado.motivo||'')+'</div></div>';
     c+=cronoAvisoSinUbicarHtml(act.actId);
     if(!moms.length) c+='<div style="font-size:12.5px;color:#9CA3AF;margin:8px 0">Todavía sin orden.</div>';
-    else c+='<div style="margin:8px 0">'+moms.map(function(m){
-      var its=cronoItemsMomento(m.id);
+    else c+='<div style="margin:8px 0">'+cronoOrdenConConexion(act, moms).map(function(e){
+      if(e.tipo==='cx') return cronoCxLineaHtml(e, true); // zzzzzz8: Conexión, solo lectura
+      var m=e.m, its=cronoItemsMomento(m.id);
       // zzzzzz5: el momento Mensaje muestra el título y quién lo da (una sola fuente: Cronograma o Agenda)
       var mt=cronoMomentoPastoralTxt(act, m);
       return '<div style="font-size:12.5px;padding:2px 0"><b>'+(m.hora?cronoEsc(m.hora)+' · ':'')+cronoEsc(m.nombre)+'</b>'
@@ -27306,8 +27518,10 @@ function cronoRenderOrdenAct(){
   }
   var tareas=cronoTareasOrdenadas().filter(function(p){ return p.activo!==false; });
   h+=cronoAvisoSinUbicarHtml(act.actId);
+  var cxM=cronoCxPorMomento(act, moms); // zzzzzz8: Conexión en el Orden, solo lectura
   moms.forEach(function(m,i){
     var mid=cronoEsc(m.id), its=cronoItemsMomento(m.id), inds=cronoIndicMomento(m.id);
+    (cxM.antes[m.id]||[]).forEach(function(l){ h+=cronoCxLineaHtml(l, false); });
     h+='<div style="'+CRONO_CARD+'">';
     h+='<div style="display:flex;flex-wrap:wrap;align-items:center;gap:6px">'
       +'<span style="font-size:13px;font-weight:700;color:#7C3AED;min-width:48px">'+(m.hora?cronoEsc(m.hora):'—:—')+'</span>'
@@ -27352,6 +27566,7 @@ function cronoRenderOrdenAct(){
       h+='</div>';
     }
     h+='</div>';
+    (cxM.despues[m.id]||[]).forEach(function(l){ h+=cronoCxLineaHtml(l, false); });
   });
   if(puede) h+='<div style="display:flex;justify-content:flex-end">'+cronoBtn('＋ Momento',"cronoFormMomento('"+id+"',null)")+'</div>';
   el.innerHTML=h;
@@ -27479,8 +27694,9 @@ function cronoGuardarIndicUI(actId, momId){
 function cronoVistaMusicosHtml(act){
   var moms=cronoMomentosAct(act.actId);
   if(!moms.length) return '<div style="font-size:13px;color:#9CA3AF">Todavía no hay orden para esta celebración.</div>';
-  return moms.map(function(m){
-    var its=cronoItemsMomento(m.id), inds=cronoIndicMomento(m.id), mt=cronoMomentoPastoralTxt(act, m);
+  return cronoOrdenConConexion(act, moms).map(function(e){
+    if(e.tipo==='cx') return '<div style="border-top:1px solid #E5E7EB;padding:6px 0">'+cronoCxLineaHtml(e, true)+'</div>'; // zzzzzz8
+    var m=e.m, its=cronoItemsMomento(m.id), inds=cronoIndicMomento(m.id), mt=cronoMomentoPastoralTxt(act, m);
     return '<div style="border-top:1px solid #E5E7EB;padding:8px 0">'
       +'<div style="font-size:15px;font-weight:800;color:#1F2937">'+(m.hora?'<span style="color:#7C3AED">'+cronoEsc(m.hora)+'</span> · ':'')+cronoEsc(m.nombre)+'</div>'
       +(mt?'<div style="font-size:13px">'+cronoMomentoIcono(m)+' '+cronoEsc(mt)+'</div>':'')
@@ -27501,8 +27717,9 @@ function cronoVistaMusicos(actId){
 function cronoTextoOrdenWA(act){
   var moms=cronoMomentosAct(act.actId); if(!moms.length) return '';
   var l=['', '*Orden*'];
-  moms.forEach(function(m){
-    var mt=cronoMomentoPastoralTxt(act, m);
+  cronoOrdenConConexion(act, moms).forEach(function(e){
+    if(e.tipo==='cx'){ l.push(e.icono+' '+e.nombre+' — '+(e.txt||'a confirmar')+' (Conexión)'); return; } // zzzzzz8
+    var m=e.m, mt=cronoMomentoPastoralTxt(act, m);
     l.push((m.hora?m.hora+' ':'')+m.nombre+(mt?' — '+mt:''));
     cronoItemsMomento(m.id).forEach(function(it,k){ var s=cronoCancion(it.cancionId)||{titulo:'?'};
       l.push('   '+(k+1)+'. '+s.titulo+(it.tono?' ('+cronoTonoTxt(it.tono)+')':'')+(cronoVozTxt(it)?' – '+cronoVozTxt(it):'')+(s.youtube?' '+s.youtube:'')); });

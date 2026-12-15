@@ -1068,7 +1068,7 @@ console.log('Firebase: initialized OK');
 // IMPORTANTE: cambiar este valor cada vez que se publique una versión nueva del archivo
 // (alcanza con la fecha; si se publica más de una vez el mismo día, agregar una letra/número).
 // Sin este cambio, la app no se da cuenta de que hay una versión más nueva dando vueltas.
-const APP_VERSION = '2026-08-24-zzzzzzz1';
+const APP_VERSION = '2026-08-24-zzzzzzz2';
 window._vngUpdating = false;
 async function fbCheckVersion(){
   try{
@@ -2120,11 +2120,13 @@ let ngCharts={};
 // ════════════════════════════════════════════════════════════
 async function initStorage(){
   // NUNCA borrar gdv_permisos al iniciar — el Super Admin configura permisos que deben persistir
-  S.users      =load(SK.users,      DEFAULT_USERS);
-  S.groups     =load(SK.groups,     DEFAULT_GROUPS);
+  // DEMO (parche 2): en la Demo nunca se usan los datos de arranque de la iglesia (tienen nombres reales)
+  var _demoSinArranque=demoEsDemo();
+  S.users      =load(SK.users,      _demoSinArranque?[]:DEFAULT_USERS);
+  S.groups     =load(SK.groups,     _demoSinArranque?[]:DEFAULT_GROUPS);
   S.groups.forEach(function(g){ if(!g.estado) g.estado='Activo'; });
   S.records    =load(SK.records,    []);
-  S.members    =load(SK.members,    DEFAULT_MEMBERS);
+  S.members    =load(SK.members,    _demoSinArranque?[]:DEFAULT_MEMBERS);
   S.roles      =load(SK.roles,      DEFAULT_ROLES);
   S.discPasos  =load(SK.discPasos,  DEFAULT_DISC_PASOS);
   S.discRecords=load(SK.discRecords,[]);S.discCursadas=load('gdv_disc_cursadas',[]);S.discInscripciones=load(SK.discInscripciones,[]);
@@ -25184,6 +25186,51 @@ async function esperarDescargaInicial(maxIntentos){
   return false;
 }
 
+// ── DEMO (parche 2, 15/12/26 — ver claude/Traspaso_Demo_App_Ministerial.md) — NO borrar ni cambiar sin coordinar ──
+// Solo en la Demo. Los datos de ejemplo viven en demo-datos.js (SOLO en la rama "demo" del repo):
+// window.VNG_DEMO_DOCS(hoy) arma un respaldo inventado (documentos como los de fbRespaldoLeer).
+// Si la base de la Demo está vacía, se carga con la restauración oficial y se recarga la App.
+// Si algo falla con la base vacía, la App se frena con un aviso: nunca sigue con datos de arranque.
+function demoEsDemo(){ return ['app-ministerial-demo.vercel.app'].includes(window.location.hostname); }
+function demoAviso(txt){
+  try{ document.body.innerHTML='<div style="max-width:520px;margin:15vh auto;padding:24px;font-family:system-ui,sans-serif;text-align:center;color:#1F2937"><div style="font-size:40px">⚠️</div><h2 style="margin:8px 0">Demo no disponible</h2><p>'+txt+'</p><p style="color:#6B7280;font-size:13px">Probá de nuevo en unos minutos (Ctrl+F5).</p></div>'; }catch(e){}
+}
+function demoCargarScriptDatos(){
+  return new Promise(function(res){
+    if(typeof window.VNG_DEMO_DOCS==='function') return res(true);
+    var s=document.createElement('script'); s.src='/demo-datos.js?v='+Date.now();
+    s.onload=function(){ res(typeof window.VNG_DEMO_DOCS==='function'); };
+    s.onerror=function(){ res(false); };
+    document.head.appendChild(s);
+  });
+}
+async function demoPrepararArranque(){
+  var hayLocal=!!localStorage.getItem(SK.members);
+  var scriptOk=await demoCargarScriptDatos();
+  if(hayLocal) return true; // este dispositivo ya tiene la Demo: arranque normal (la nube manda)
+  if(!scriptOk){ demoAviso('No se pudieron cargar los datos de ejemplo de la Demo.'); return false; }
+  if(!(await esperarFirebaseListo(40))){ demoAviso('No se pudo conectar con la base de la Demo.'); return false; }
+  var nube;
+  try{ nube=await window.fbRespaldoLeer(); }catch(e){ console.error('Demo: no se pudo leer la base', e); demoAviso('No se pudo leer la base de la Demo.'); return false; }
+  if(nube&&nube.docs&&nube.docs.members&&nube.docs.config) return true; // la base ya tiene la Demo: arranque normal
+  try{
+    var docs=window.VNG_DEMO_DOCS(new Date());
+    var err=vngValidarRespaldo({formato:'vng-respaldo-2',docs:docs});
+    if(err) throw new Error(err);
+    Object.keys(window.VNG_KEY_GROUPS||{}).forEach(function(d){ if(!docs[d]) docs[d]={}; });
+    window._vngRestaurando=true;
+    var epoca=await window.fbRestaurarRespaldo(docs);
+    vngLimpiarLocalPorRestauracion(epoca);
+    console.log('Demo: base cargada con los datos de ejemplo');
+    location.reload();
+  }catch(e){
+    console.error('Demo: no se pudieron cargar los datos de ejemplo', e);
+    demoAviso('No se pudieron cargar los datos de ejemplo en la base de la Demo.');
+  }
+  return false;
+}
+// ── fin DEMO (parche 2) ──
+
 async function boot(){
   try{
     // Show DEV badge if in development environment
@@ -25194,6 +25241,7 @@ async function boot(){
       const badge=document.getElementById('dev-badge');
       if(badge) badge.style.display='inline';
     }
+    if(demoEsDemo() && !(await demoPrepararArranque())) return; // DEMO (parche 2)
     if(window._savedSession){
       currentUser = window._savedSession;
       document.getElementById('screen-login').style.display='none';

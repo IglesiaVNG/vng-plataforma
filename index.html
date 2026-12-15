@@ -1068,7 +1068,7 @@ console.log('Firebase: initialized OK');
 // IMPORTANTE: cambiar este valor cada vez que se publique una versión nueva del archivo
 // (alcanza con la fecha; si se publica más de una vez el mismo día, agregar una letra/número).
 // Sin este cambio, la app no se da cuenta de que hay una versión más nueva dando vueltas.
-const APP_VERSION = '2026-08-24-zzzzzz9';
+const APP_VERSION = '2026-08-24-zzzzzzz1';
 window._vngUpdating = false;
 async function fbCheckVersion(){
   try{
@@ -1252,8 +1252,8 @@ const MODULES_PERM=[
   ]},
   // Cronograma de Celebraciones (zzzzz6). La clave del bloque es la del módulo: se oculta mientras Adoración está Inactivo.
   {key:'adoracion', label:'Adoración · Cronograma de Celebraciones', icon:'🎵', screens:[
-    {key:'crono_home_involucrados', label:'🏠 Botón "Involucrados" del Inicio (vista consolidada de todas las áreas, solo lectura)'},
-    {key:'crono_home_orden',        label:'🏠 Botón "Orden" del Inicio (orden completo de todas las áreas, solo lectura)'},
+    {key:'crono_home_involucrados', label:'👥 Botón "Involucrados" en la etiqueta del encuentro (Inicio, Agenda y Calendario; todas las áreas, solo lectura)'},
+    {key:'crono_home_orden',        label:'📋 Botón "Orden" en la etiqueta del encuentro (Inicio, Agenda y Calendario; orden completo, solo lectura)'},
     {key:'crono_asignar_adoracion', label:'Asignar las tareas de Adoración y armar los ensayos (Líder Propósito: solo en el Propósito que lidera)'},
     {key:'crono_asignar_conexion',  label:'Asignar Anfitriones, Mesa de Conexión y Recepción'},
     {key:'crono_asignar_pastoral',  label:'Asignar Mensaje, Anuncios y Momentos especiales'},
@@ -11318,6 +11318,7 @@ function agendaOpenDia(fechaStr){
           '</div>':'')+
         '</div>'+
         (o.descripcion?'<div style="font-size:12px;color:#374151;margin-top:6px">'+o.descripcion+'</div>':'')+
+        (typeof cronoBotonesEventoHtml==='function'?cronoBotonesEventoHtml(o,'lleno'):'')+ // zzzzzzz1: 3.2
       '</div>';
     }).join('')+ensHtml;
   }
@@ -12477,6 +12478,7 @@ function agendaRenderOcurrenciasCard(o){
         btnChecklist+
       '</div>'+
     '</div>'+
+    (typeof cronoBotonesEventoHtml==='function'?cronoBotonesEventoHtml(o,'lleno'):'')+ // zzzzzzz1: 3.2
   '</div>';
 }
 
@@ -21582,13 +21584,8 @@ function homeOcurrenciaCardHtml(o, hoy, hoyStr, icon){
   // Info extra: a quién va el mensaje de WhatsApp (si tiene), y quién lidera el Grupo/Comunidad
   // de origen (Facilitadores en GdV, Líderes en NG) — para verlo de un vistazo sin entrar al detalle.
   var extra=[];
-  if(typeof agendaEsCelebracion==='function'&&agendaEsCelebracion(o.id)&&typeof cronoMensajeDe==='function'){
-    // zzzzzz4: Mensaje de una celebración = una sola fuente (Cronograma o, si no hay, la Agenda)
-    try{
-      var dm=cronoMensajeDe({actId:cronoActIdCeleb(o.fechaSerie||o.fechaOcurrencia,o.horaSerie||o.hora), mensaje:o.mensajeAsignados||[]});
-      var tm=(dm.titulo?'“'+dm.titulo+'”'+(dm.nombres.length?' · ':''):'')+dm.nombres.join(', ');
-      if(tm) extra.push('💬 '+svcEsc(tm));
-    }catch(e){}
+  if(typeof agendaEsCelebracion==='function'&&agendaEsCelebracion(o.id)){
+    // zzzzzzz1 (Marito 15/12): en las celebraciones la etiqueta ya no muestra el Mensaje, para todos (se ve en 👥 Involucrados)
   } else if(o.mensajeAsignados&&o.mensajeAsignados.length){
     var mensajeLabels=o.mensajeAsignados.map(function(p){
       if(p.tipo==='miembro'){ var m=S.members.find(function(x){return Number(x.id)===Number(p.id);}); return m?listName(m):null; }
@@ -21621,6 +21618,7 @@ function homeOcurrenciaCardHtml(o, hoy, hoyStr, icon){
     '<div style="font-size:13px;font-weight:600;color:'+(o.cancelado?'#9CA3AF;text-decoration:line-through':'#1F2937')+'">'+o.titulo+'</div>'+
     '<div style="font-size:11px;color:#6B7280">'+meta.join(' · ')+'</div>'+
     (o.cancelado?agendaCanceladoHtml(o):extraHtml)+
+    (typeof cronoBotonesEventoHtml==='function'?cronoBotonesEventoHtml(o,'borde'):'')+ // zzzzzzz1: 3.2
     '</div>'+badge+'</div>';
 }
 
@@ -25695,6 +25693,101 @@ function cronoCxPorMomento(act, moms){
   if(pend.length&&ult) r.despues[ult]=(r.despues[ult]||[]).concat(pend);
   return r;
 }
+// ════ 3.2 · Involucrados y Orden en la etiqueta del encuentro (zzzzzzz1, decidido con Marito 15/12, ver claude/Diseno_Cronograma_32.md) ════
+// Botones 👥 Involucrados y 📋 Orden en la etiqueta del encuentro (Inicio, Agenda Próximos y detalle del día / Calendario).
+// SOLO LECTURA: se asigna y se arma desde las pantallas de siempre (Adoración, Agenda, Conexión). Sin WhatsApp.
+// Permisos de la matriz que ya existían: crono_home_involucrados y crono_home_orden (Super Admin siempre).
+// Solo con el módulo Adoración activo (Super Admin también inactivo) y en encuentros elegidos en el Cronograma.
+function cronoActIdDeOcurrencia(o){
+  if(!o||o.id===undefined||o.id===null) return null;
+  try{
+    if(!S.crono) cronoCargarLS();
+    var cfg=cronoConfig(), id=String(o.id), f=o.fechaSerie||o.fechaOcurrencia;
+    if(!f) return null;
+    if((cfg.eventosCelebracion||[]).map(String).indexOf(id)>=0) return cronoActIdCeleb(f, o.horaSerie||o.hora);
+    if((cfg.eventosActividad||[]).map(String).indexOf(id)>=0) return cronoActIdEvento(o.id, f);
+  }catch(e){}
+  return null;
+}
+function cronoPuedeVerEventoInv(){ try{ return isSuperAdmin()||(cronoModuloActivo()&&canScreen('crono_home_involucrados')); }catch(e){ return false; } }
+function cronoPuedeVerEventoOrden(){ try{ return isSuperAdmin()||(cronoModuloActivo()&&canScreen('crono_home_orden')); }catch(e){ return false; } }
+// estilo: 'lleno' (Agenda) | 'borde' (Inicio)
+function cronoBotonesEventoHtml(o, estilo){
+  var inv=cronoPuedeVerEventoInv(), ord=cronoPuedeVerEventoOrden();
+  if(!inv&&!ord) return '';
+  var actId=cronoActIdDeOcurrencia(o); if(!actId) return '';
+  var st=estilo==='borde'?'background:#fff;border:1px solid #1F4E79;color:#1F4E79;font-weight:700':'background:#1F4E79;border:1px solid #1F4E79;color:#fff;font-weight:700';
+  var a=JSON.stringify(actId).replace(/"/g,'&quot;');
+  return '<div style="display:flex;gap:6px;flex-wrap:wrap;margin-top:6px">'
+    +(inv?'<button class="btn btn-sm" style="'+st+'" onclick="event.stopPropagation();cronoVerInvolucradosEvento('+a+')">👥 Involucrados</button>':'')
+    +(ord?'<button class="btn btn-sm" style="'+st+'" onclick="event.stopPropagation();cronoVerOrdenEvento('+a+')">📋 Orden</button>':'')+'</div>';
+}
+// Tareas de la vista consolidada: Adoración, Pastoral y Conexión (una tarea va en un solo bloque)
+function cronoBloquesEvento(actId){
+  var cx=cronoTareasConexion(actId), ado=cronoTareasAdoracion(actId);
+  var past=cronoTareasOrdenadas().filter(function(p){
+    if(!cronoTareaEsPastoral(p)) return false;
+    return p.activo!==false||cronoAsigsAct(actId).some(function(a){ return cronoMismoId(a.puestoId,p.id); });
+  });
+  return [
+    {clave:'ado', titulo:'🎵 '+((cronoProposito(cronoPropAdoracionId())||{}).nombre||'Adoración'), donde:'Se carga en Adoración', bg:'#FFFFFF', borde:'#E5E7EB', tx:'#5B21B6', tareas:ado},
+    {clave:'past', titulo:'📢 Pastoral', donde:'Se carga en la Agenda', bg:'#FFF7ED', borde:'#FDBA74', tx:'#9A3412', tareas:past},
+    {clave:'cx', titulo:'🤝 Conexión', donde:'Se carga en Conexión', bg:'#F0FDF4', borde:'#BBF7D0', tx:'#166534', tareas:cx}
+  ];
+}
+function cronoInvolucradosEventoHtml(act){
+  var h='';
+  if(act.cancelado) h+='<div style="font-size:13px;font-weight:700;color:#991B1B;background:#FEE2E2;border-radius:8px;padding:6px 10px;margin-bottom:10px">❌ Cancelado: '+cronoEsc(act.cancelado.motivo||'')+'</div>';
+  var bloques=cronoBloquesEvento(act.actId), todas=[];
+  bloques.forEach(function(b){ todas=todas.concat(b.tareas); });
+  var res=cronoResumenAct(act, todas), partes=[];
+  if(res.faltan) partes.push('<span style="color:#B91C1C;font-weight:700">Faltan '+res.faltan+'</span>');
+  if(res.sinAceptar) partes.push('<span style="color:#92400E">'+res.sinAceptar+' sin aceptar</span>');
+  if(res.pedidos) partes.push('<span style="color:#991B1B">🔁 '+res.pedidos+' pedido'+(res.pedidos>1?'s':'')+'</span>');
+  if(!act.cancelado) h+='<div style="font-size:12.5px;margin-bottom:10px">'+(partes.length?partes.join(' · '):'<span style="color:#166534">✅ Todo asignado</span>')+'</div>';
+  h+='<div style="display:grid;grid-template-columns:repeat(auto-fit,minmax(260px,1fr));gap:12px;align-items:start">';
+  bloques.forEach(function(b){
+    h+='<section style="background:'+b.bg+';border:1px solid '+b.borde+';border-radius:12px;padding:10px 12px">'
+      +'<div style="display:flex;align-items:center;gap:6px;margin-bottom:4px"><div style="font-size:14.5px;font-weight:800;color:'+b.tx+';margin-right:auto">'+cronoEsc(b.titulo)+'</div>'
+      +'<span style="font-size:11px;color:#4B5563">'+b.donde+'</span></div>';
+    if(!b.tareas.length) h+='<div style="font-size:12.5px;color:#6B7280">Sin tareas en el catálogo.</div>';
+    b.tareas.forEach(function(p){
+      var as=cronoAsigsTarea(act.actId, p.id);
+      h+='<div style="border-top:1px solid rgba(0,0,0,.06);padding:6px 0;display:flex;flex-wrap:wrap;align-items:center;gap:6px">'
+        +'<div style="font-size:12.5px;font-weight:700;color:#374151;width:104px">'+cronoEsc(p.nombre)+'</div>';
+      as.forEach(function(a){
+        var n=cronoNombreAsig(a);
+        if(a.especialId) n=cronoTareaTxtAsig(a,p).replace(/^Especial: /,'')+' · '+n;
+        if(b.clave==='past'&&cronoMismoId(p.id,(agendaPasPuesto('mensaje')||{}).id)){ var dm=cronoMensajeDe(act); if(dm.titulo) n='“'+dm.titulo+'” · '+n; }
+        h+='<span style="border:1px solid #E5E7EB;background:#fff;border-radius:10px;padding:3px 8px;font-size:12.5px">'+cronoEsc(n)+' '+cronoBadge(cronoEstadoAsig(a))+'</span>';
+      });
+      if(!as.length) h+='<span style="font-size:12px;color:'+(p.obligatorio?'#B91C1C':'#9CA3AF')+';font-weight:'+(p.obligatorio?'700':'400')+'">'+(p.obligatorio?'Falta':'—')+'</span>';
+      h+='</div>';
+    });
+    h+='</section>';
+  });
+  return h+'</div>';
+}
+function cronoVerEventoModal(titulo, cuerpo){
+  var ov=cronoModal(titulo, cuerpo);
+  var box=ov&&ov.firstChild; if(box) box.style.maxWidth='1100px';
+  return ov;
+}
+function cronoVerInvolucradosEvento(actId){
+  if(!cronoPuedeVerEventoInv()){ alert('No tenés permiso para ver los Involucrados.'); return; }
+  if(!S.crono) cronoCargarLS();
+  var act=cronoActActual(actId);
+  cronoVerEventoModal('👥 Involucrados · '+cronoEsc(cronoActTitulo(act))+' <span style="font-size:11.5px;font-weight:400;color:#4B5563;background:#F1F5F9;border-radius:999px;padding:2px 8px">Solo lectura</span>',
+    cronoInvolucradosEventoHtml(act));
+}
+function cronoVerOrdenEvento(actId){
+  if(!cronoPuedeVerEventoOrden()){ alert('No tenés permiso para ver el Orden.'); return; }
+  if(!S.crono) cronoCargarLS();
+  var act=cronoActActual(actId);
+  var b=act.cancelado?'<div style="font-size:13px;font-weight:700;color:#991B1B;background:#FEE2E2;border-radius:8px;padding:6px 10px;margin-bottom:8px">❌ Cancelado: '+cronoEsc(act.cancelado.motivo||'')+'</div>':'';
+  b+=cronoVistaMusicosHtml(act)+'<div style="font-size:11.5px;color:#4B5563;margin-top:8px">Solo lectura. El Orden se arma en Adoración → 2. Orden.</div>';
+  cronoModal('📋 Orden · '+cronoEsc(cronoActTitulo(act)), b);
+}
 function cronoCxLineaHtml(l, chico){
   return '<div style="font-size:'+(chico?'12.5px':'13px')+';background:#DCFCE7;color:#166534;border-radius:8px;padding:'+(chico?'2px 7px':'5px 10px')+';margin:'+(chico?'2px 0':'0 0 12px')+'">'
     +l.icono+' <b>'+cronoEsc(l.nombre)+'</b> — '+(l.txt?cronoEsc(l.txt):'<span style="color:#6B7280">a confirmar</span>')+' <span style="font-size:11px;color:#4B5563">(Conexión)</span></div>';
@@ -27076,7 +27169,8 @@ function renderHomeCronoMisTareas(){
       if(it.act.cancelado){
         h+='<div><b>'+cronoEsc(p.nombre)+'</b> · <span style="font-weight:700;color:#991B1B">❌ Cancelado: '+cronoEsc(it.act.cancelado.motivo||'')+'</span></div>';
       } else if(it.tipo==='asig'){
-        if(typeof cronoMomentosAct==='function'&&cronoMomentosAct(it.a.actId).length) h+='<div style="float:right">'+cronoBtn('🎵 Ver orden',"cronoVistaMusicos('"+cronoEsc(it.a.actId)+"')")+'</div>';
+        // zzzzzz9: las tareas de Conexión (Anfitriones, Mesa, Recepción) no llevan "Ver orden" (pedido de Marito 15/12)
+        if(!cronoTareaEsConexion(p)&&typeof cronoMomentosAct==='function'&&cronoMomentosAct(it.a.actId).length) h+='<div style="float:right">'+cronoBtn('🎵 Ver orden',"cronoVistaMusicos('"+cronoEsc(it.a.actId)+"')")+'</div>';
         var est=cronoEstadoAsig(it.a), ped=cronoPedidoAbierto(it.a.id), cerr=cronoActCerrada(it.act.fecha), id=cronoEsc(it.a.id);
         h+='<div style="display:flex;flex-wrap:wrap;align-items:center;gap:6px"><b>'+cronoEsc(cronoTareaTxtAsig(it.a,p))+'</b> '+cronoBadge(est);
         if(!cerr&&est==='pendiente') h+=cronoBtn('✅ Acepto',"cronoAccionAceptar('"+id+"','persona')",'background:#16A34A;color:#fff;border-color:#16A34A');

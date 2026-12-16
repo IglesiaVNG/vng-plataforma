@@ -15,13 +15,15 @@ const AGENDA_FN=['buildAgendaHTML','agendaHoraSelectHtml','agendaAbrirForm','age
   'agendaPasEspTitulo','agendaPasEspAntes','agendaPasTitulo','agendaPasPastores','agendaPasRender','agendaOvRespRender','agendaPasGuardarSolo','agendaAvisoConsulta','agendaGuardarEvento','agendaGetOcurrencias','agendaFechaEnPausa',
   'agendaNesimoDiaSemanaDelMes','agendaOverrideTieneCambios','agendaPausaAbierta','parseLocalDate','dateToStr','fmtAA','fmt','celebFechaTxt','normName','fullName','listName'];
 function opcional(n){ try{ return extraer([n]); }catch(e){ return ''; } }
+// parche 3: bloque MARCA (si existe en esta versión)
+const MARCA_SRC=html.indexOf('var MARCA=(function(){')>=0?html.slice(html.indexOf('var MARCA=(function(){'),html.indexOf('// Imagen de la marca'))+'\n':'';
 function armar(op){
   const dom=new JSDOM('<div id="app-content"></div>',{runScripts:'outside-only',url:'https://vng.test/'});
   const w=dom.window; w._op=op;
   const vars=html.match(/var agendaPasSoloPastoral=false;[\s\S]*?var agendaOvResp=\[\];[^\n]*\n/)[0];
   const globals=['agendaEditingId','agendaEditingFechaOcurrencia','agendaSelectedResponsablesIds','agendaSelectedMensaje','agendaSelectedPersonas','agendaSelectedTipoActividad']
     .map(v=>'var '+v+'=null;').join('\n');
-  w.eval(html.match(/const DIAS_SEMANA=\[[^\n]*\];/)[0].replace('const ','var ')+'\n'+globals+'\n'+vars+'\nvar AP_LBL='+JSON.stringify(html.match(/var AP_LBL='([^']*)';/)[1])+';\n'+
+  w.eval(MARCA_SRC+html.match(/const DIAS_SEMANA=\[[^\n]*\];/)[0].replace('const ','var ')+'\n'+globals+'\n'+vars+'\nvar AP_LBL='+JSON.stringify(html.match(/var AP_LBL='([^']*)';/)[1])+';\n'+
     extraer(AGENDA_FN)+'\n'+['agendaLeerMovimiento','agendaMinisterioLabel'].map(opcional).join('\n')+'\n'+REGION+
     `\nvar COMENT_MIN=12, PERMISOS={};
     function svcEsc(t){ return String(t==null?'':t).replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/>/g,'&gt;').split(String.fromCharCode(34)).join('&quot;'); }

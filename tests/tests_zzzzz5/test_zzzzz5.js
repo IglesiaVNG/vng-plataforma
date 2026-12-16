@@ -10,7 +10,9 @@ function t(n,c,x){ if(c) ok++; else { fail++; console.log('❌ '+n+(x!==undefine
 // ── Código real ──
 const iMod=html.indexOf('// ── Keys grouped by document'), jMod=html.indexOf("console.log('Firebase: initialized OK');");
 const MODULO=html.slice(iMod,jMod);
-const MAIN=html.match(/var META_KEYS=\[[\s\S]*?\];/)[0]+'\n'+html.match(/var META_OPTS=\{[^\n]*\};/)[0]+'\n'+
+// parche 3: bloque MARCA (si existe en esta versión)
+const MARCA_SRC=html.indexOf('var MARCA=(function(){')>=0?html.slice(html.indexOf('var MARCA=(function(){'),html.indexOf('// Imagen de la marca'))+'\n':'';
+const MAIN=MARCA_SRC+html.match(/var META_KEYS=\[[\s\S]*?\];/)[0]+'\n'+html.match(/var META_OPTS=\{[^\n]*\};/)[0]+'\n'+
   html.slice(html.indexOf('var META_APLANAR='),html.indexOf('function metaPrep(k,str){'))+'\n'+
   extraer(['metaPrep','metaKey','metaParse','metaPartes','metaJSON','metaSellarStr','metaSellar','metaFusionar','saveK','ss',
     'vngClavesNube','vngLimpiarLocalPorRestauracion','vngResumenRespaldo','vngValidarRespaldo','nvDiasAlerta'])+

@@ -1,5 +1,6 @@
 # Tests de la App Ministerial (todas las suites, al día con zzzzzz7)
 
+Probado el 19/12/26 contra zzzzzzz3 + **parche 4** (sin nombres reales, `claude/Parche4_Sin_Nombres_Reales.md`): **1.613 OK, 0 fallas** (+11 `tests_fase_b/test_sin_nombres.js`; ese test falla a propósito contra `main` sin el parche, 7 OK · 4 fallas). Contra `main` = zzzzzzz3 sin parche: todo lo demás 1.602 OK.
 Probado el 15/12/26 contra 2026-08-24-zzzzzz7: **1.367 OK, 0 fallas** (especiales "sin ubicar"; ✂️ Dividir / 🔗 Unir momentos; pedido de Pastoral para Adoración).
 Antes: Probado el 15/12/26 contra 2026-08-24-zzzzzz6: **1.339 OK, 0 fallas** (Momentos especiales en el Orden; evento finalizado = solo consulta con el aviso "Evento Finalizado. Comunicarse con el Administrador"; Anuncios en el Orden).
 contra 2026-08-24-zzzzzz5: **1.303 OK, 0 fallas** (+21 Usuarios: ✏️ que no respondía y buscador; +21 pedidos del 15/12: lo pastoral sin aceptación, Mensaje en el Orden, pasado = solo Super Admin).

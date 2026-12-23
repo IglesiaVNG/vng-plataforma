@@ -17,6 +17,8 @@ const AGENDA_FN=['buildAgendaHTML','agendaHoraSelectHtml','agendaAbrirForm','age
 function opcional(n){ try{ return extraer([n]); }catch(e){ return ''; } }
 // parche 3: bloque MARCA (si existe en esta versión)
 const MARCA_SRC=html.indexOf('var MARCA=(function(){')>=0?html.slice(html.indexOf('var MARCA=(function(){'),html.indexOf('// Imagen de la marca'))+'\n':'';
+// zzzzzzz5: orden del recuadro en las celebraciones (si existe en esta versión)
+const OV_VARS=(html.match(/var AGENDA_OV_BLOQUES=[^\n]*\n/)||[''])[0]+(html.match(/var AGENDA_OV_ORDEN_CELEB=[^\n]*\n/)||[''])[0];
 function armar(op){
   const dom=new JSDOM('<div id="app-content"></div>',{runScripts:'outside-only',url:'https://vng.test/'});
   const w=dom.window; w._op=op;
@@ -24,7 +26,7 @@ function armar(op){
   const globals=['agendaEditingId','agendaEditingFechaOcurrencia','agendaSelectedResponsablesIds','agendaSelectedMensaje','agendaSelectedPersonas','agendaSelectedTipoActividad']
     .map(v=>'var '+v+'=null;').join('\n');
   w.eval(MARCA_SRC+html.match(/const DIAS_SEMANA=\[[^\n]*\];/)[0].replace('const ','var ')+'\n'+globals+'\n'+vars+'\nvar AP_LBL='+JSON.stringify(html.match(/var AP_LBL='([^']*)';/)[1])+';\n'+
-    extraer(AGENDA_FN)+'\n'+['agendaLeerMovimiento','agendaMinisterioLabel'].map(opcional).join('\n')+'\n'+REGION+
+    extraer(AGENDA_FN)+'\n'+['agendaLeerMovimiento','agendaMinisterioLabel','agendaOvLayout'].map(opcional).join('\n')+'\n'+OV_VARS+REGION+
     `\nvar COMENT_MIN=12, PERMISOS={};
     function svcEsc(t){ return String(t==null?'':t).replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/>/g,'&gt;').split(String.fromCharCode(34)).join('&quot;'); }
     function isSuperAdmin(){ return !!_op.superAdmin; }
@@ -85,7 +87,11 @@ t('lo pastoral: Título del mensaje, Mensaje, Anuncios, Momentos especiales',/T�
 t('sin el encabezado "Celebración — lo pastoral"',!/lo pastoral/.test(pas()));
 t('Mensaje cargado antes en la Agenda se muestra (una sola fuente) y avisa',/Ap P71/.test(pas())&&/Cargado antes desde la Agenda/.test(pas()));
 t('Anuncios sugiere Pastores',/Sugeridos/.test(pas())&&/Ap P70/.test(pas()));
-t('sin cambios todavía',w.eval('agendaPasCambio()')===false);
+if(/function agendaOvLayout/.test(html)){
+  // zzzzzzz5: los "Responsables" del encuentro (id 1) se proponen como Bienvenida → cuenta como cambio a guardar
+  t('sin cambios todavía (salvo la Bienvenida propuesta desde Responsables)',w.eval('agendaPasCambio()')===true&&w.eval('JSON.stringify(agendaPasState.bienvenida)')==='[{"tipo":"miembro","id":1}]'&&w.eval('agendaPasState.bieDeResp')===true);
+  w.eval('agendaPasState.bienvenida=[]; agendaPasState.bieDeResp=false');
+} else t('sin cambios todavía',w.eval('agendaPasCambio()')===false);
 // Cargar
 g(w,'ap-titulo').value='Una fe que se ve'; w.eval("agendaPasTitulo('Una fe que se ve')");
 t('título: marca cambio',w.eval('agendaPasCambio()')===true);

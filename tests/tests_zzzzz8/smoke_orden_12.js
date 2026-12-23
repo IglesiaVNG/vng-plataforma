@@ -39,7 +39,7 @@ w.eval("cronoIr('orden')");
 t('Orden: una tarjeta por celebración (próximos 4)',qa(w,'#crono-content [style*="grid-template-columns"] > div').length===4);
 t('Orden: "Todavía sin orden" y botón Armar orden',/Todavía sin orden/.test(txt(w))&&/✏️ Armar orden/.test(txt(w)));
 w.eval("cronoAbrirOrden('"+act+"')");
-t('Orden de una celebración vacía: Usar orden habitual y ＋ Momento',/📋 Usar orden habitual/.test(txt(w))&&/＋ Momento/.test(txt(w))&&/Bienvenida → Canciones → Anuncios y Ofrendas → Canciones → Mensaje → Canción final/.test(txt(w)));
+t('Orden de una celebración vacía: usar un modelo (zzzzzzz4: Modelos de Orden) y ＋ Momento',/📋 Usar (orden habitual|este modelo)/.test(txt(w))&&/＋ Momento/.test(txt(w))&&/Bienvenida → (🎵 )?Canciones → Anuncios y Ofrendas → (🎵 )?Canciones → (🎤 )?Mensaje → (🎵 )?Canción final/.test(txt(w)));
 // Cargar un orden en el dispositivo (sin nube: la lógica de guardado se prueba en test_orden_12)
 w.localStorage.setItem('gdv_repertorio',JSON.stringify([{id:'cs1',titulo:'Grande es el Señor',youtube:'https://youtu.be/x1',tonoHabitual:{nota:'D',modo:'mayor'},activa:true},{id:'cs2',titulo:'Sin enlace',activa:true}]));
 w.localStorage.setItem('gdv_crono_momentos',JSON.stringify([

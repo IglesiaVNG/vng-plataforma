@@ -48,6 +48,7 @@ function armar(op){
     {id:'cp_anuncios',nombre:'Anuncios',respTipo:'proposito',respId:4,orden:2,activo:true,plantillas:['celebracion']},
     {id:'cp_especiales',nombre:'Especiales',respTipo:'proposito',respId:4,orden:3,activo:true,plantillas:['celebracion']}]));
   w.eval('cronoCargarLS()');
+  w.eval("cronoHoyBA=function(){ return '2026-12-15'; }"); // 22/12/26: reloj fijo (las fechas del test son de dic/26; con el reloj real, el 20/12 ya pasó)
   w.document.getElementById('app-content').innerHTML=w.eval('buildAgendaHTML()');
   return w;
 }

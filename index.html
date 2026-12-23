@@ -1069,7 +1069,7 @@ console.log('Firebase: initialized OK');
 // IMPORTANTE: cambiar este valor cada vez que se publique una versión nueva del archivo
 // (alcanza con la fecha; si se publica más de una vez el mismo día, agregar una letra/número).
 // Sin este cambio, la app no se da cuenta de que hay una versión más nueva dando vueltas.
-const APP_VERSION = '2026-08-24-zzzzzzz4';
+const APP_VERSION = '2026-08-24-zzzzzzz5';
 window._vngUpdating = false;
 async function fbCheckVersion(){
   try{
@@ -8333,22 +8333,24 @@ function buildAgendaHTML(){
         <div id="agenda-f-override-wrap" style="display:none;background:#FEF3C7;border:2px solid #F59E0B;border-radius:10px;padding:10px 12px;margin-bottom:12px">
           <div style="font-size:13.5px;font-weight:800;color:#92400E;margin-bottom:2px" id="agenda-f-override-label">✏️ Solo este encuentro</div>
           <div style="font-size:11.5px;color:#92400E;margin-bottom:8px">Lo que cargues en este recuadro cambia <b>solo este encuentro</b>. Los demás no cambian. Vacío = igual que la serie.</div>
-          <div style="display:flex;flex-wrap:wrap;gap:8px;margin-bottom:8px">
+          <div id="agenda-f-ov-body" style="display:flex;flex-direction:column">
+          <div id="agenda-f-ovb-fecha" style="display:flex;flex-wrap:wrap;gap:8px;margin-bottom:8px">
             <div><label style="font-size:11.5px;color:#92400E;display:block;margin-bottom:3px">Día</label><input type="date" id="agenda-f-override-fecha" style="width:150px"></div>
             <div><label style="font-size:11.5px;color:#92400E;display:block;margin-bottom:3px">Hora</label>${agendaHoraSelectHtml('agenda-f-override-hora')}</div>
             <div style="flex:1;min-width:160px"><label style="font-size:11.5px;color:#92400E;display:block;margin-bottom:3px">Lugar</label><input type="text" id="agenda-f-override-lugar" placeholder="Vacío = el de la serie"></div>
           </div>
-          <label style="font-size:11.5px;color:#92400E;display:block;margin-bottom:3px">Propósito / Comunidades de este encuentro <span style="font-weight:400">(opcional)</span></label>
-          <select id="agenda-f-override-ministerio" style="margin-bottom:8px"><option value="">Vacío = el de la serie</option></select>
-          <label style="font-size:11.5px;color:#92400E;display:block;margin-bottom:3px">Responsables de este encuentro <span style="font-weight:400">(opcional, hasta 3)</span></label>
-          <div id="agenda-f-ovresp-wrap" style="margin-bottom:8px"></div>
-          <label style="font-size:11.5px;color:#92400E;display:block;margin-bottom:3px">Título de este encuentro <span style="font-weight:400">(opcional)</span></label>
-          <input type="text" id="agenda-f-override-titulo" placeholder="Vacío = el título de la serie" style="margin-bottom:8px">
-          <label style="font-size:11.5px;color:#92400E;display:block;margin-bottom:3px">Serie / Descripción de este encuentro <span style="font-weight:400">(opcional)</span></label>
+          <div id="agenda-f-ovb-min"><label id="agenda-f-override-ministerio-lbl" style="font-size:11.5px;color:#92400E;display:block;margin-bottom:3px">Propósito / Comunidades de este encuentro <span style="font-weight:400">(opcional)</span></label>
+          <select id="agenda-f-override-ministerio" style="margin-bottom:8px"><option value="">Vacío = el de la serie</option></select></div>
+          <div id="agenda-f-ovb-resp"><label style="font-size:11.5px;color:#92400E;display:block;margin-bottom:3px">Responsables de este encuentro <span style="font-weight:400">(opcional, hasta 3)</span></label>
+          <div id="agenda-f-ovresp-wrap" style="margin-bottom:8px"></div></div>
+          <div id="agenda-f-ovb-titulo"><label style="font-size:11.5px;color:#92400E;display:block;margin-bottom:3px">Título de este encuentro <span style="font-weight:400">(opcional)</span></label>
+          <input type="text" id="agenda-f-override-titulo" placeholder="Vacío = el título de la serie" style="margin-bottom:8px"></div>
+          <div id="agenda-f-ovb-desc"><label style="font-size:11.5px;color:#92400E;display:block;margin-bottom:3px">Serie / Descripción de este encuentro <span style="font-weight:400">(opcional)</span></label>
           <textarea id="agenda-f-override-desc" rows="2" placeholder="Vacío = la de la serie" style="width:100%;padding:9px 12px;border:1.5px solid #FCD34D;border-radius:8px;font-size:13px;font-family:inherit"></textarea>
-          <div id="agenda-f-override-msgnota" style="font-size:11.5px;color:#92400E;margin-top:4px">El <b>Mensaje</b> de más abajo también es solo de este encuentro.</div>
+          <div id="agenda-f-override-msgnota" style="font-size:11.5px;color:#92400E;margin-top:4px">El <b>Mensaje</b> de más abajo también es solo de este encuentro.</div></div>
           <div id="agenda-f-pas-wrap" style="display:none;margin-top:10px"></div>
           <div id="agenda-f-override-cancel" style="margin-top:8px"></div>
+          </div>
         </div>
         <div id="agenda-f-serie-aviso" style="display:none;font-size:12.5px;font-weight:700;color:#1F4E79;border-top:2px solid #E5E7EB;padding-top:8px;margin-bottom:8px">🔁 Toda la serie <span style="font-weight:400;color:#6B7280">— lo de abajo cambia TODOS los encuentros</span></div>
         <label style="font-size:13px;color:#4B5563;display:block;margin-bottom:4px">Título *</label>
@@ -11418,6 +11420,11 @@ function agendaPasAbrir(ev, fechaSerie, ovActual){
   var st=agendaPasLeer(act, legacy);
   st.act=act; st.puede=agendaPuedePastoral(); st.cancelado=!!act.cancelado; st.extAbierto=false;
   st.orig=agendaPasNorm(st);
+  // zzzzzzz5: "Responsables de este encuentro" pasa a ser la Bienvenida: si no hay Bienvenida cargada, se proponen (se guardan con Guardar)
+  if(!st.bienvenida.length&&ovActual&&Array.isArray(ovActual.responsablesIds)&&ovActual.responsablesIds.length){
+    st.bienvenida=ovActual.responsablesIds.slice(0,AGENDA_PAS_MAX.bie).filter(function(id){ return (S.members||[]).some(function(m){ return m&&String(m.id)===String(id); }); }).map(function(id){ return {tipo:'miembro',id:id}; });
+    st.bieDeResp=st.bienvenida.length>0;
+  }
   agendaPasState=st;
   if(w) w.style.display='block';
   agendaPasRender();
@@ -11445,6 +11452,7 @@ function agendaPasLista(campo){
   var A=agendaPasState; if(!A) return [];
   if(campo==='msj') return A.mensaje;
   if(campo==='anu') return A.anuncios;
+  if(campo==='bie') return A.bienvenida; // zzzzzzz5
   if(campo.indexOf('esp')===0){ var e=A.especiales[Number(campo.slice(3))]; return e?e.personas:[]; }
   return [];
 }
@@ -11473,9 +11481,9 @@ function agendaPasElegir(campo, id){
     agendaOvRespRender(); return;
   }
   var l=agendaPasLista(campo); if(!l) return;
-  var max=campo==='msj'?AGENDA_PAS_MAX.msj:campo==='anu'?AGENDA_PAS_MAX.anu:20;
+  var max=campo==='msj'?AGENDA_PAS_MAX.msj:campo==='anu'?AGENDA_PAS_MAX.anu:campo==='bie'?AGENDA_PAS_MAX.bie:20;
   if(campo==='anu') l.length=0;
-  if(l.length>=max){ showToast('Máximo '+max+(campo==='msj'?' personas en Mensaje':''),'#D97706'); return; }
+  if(l.length>=max){ showToast('Máximo '+max+(campo==='msj'?' personas en Mensaje':campo==='bie'?' personas en Bienvenida':''),'#D97706'); return; }
   if(!l.some(function(x){ return x.tipo==='miembro'&&String(x.id)===String(id); })) l.push({tipo:'miembro',id:id});
   agendaPasRender();
 }
@@ -11517,20 +11525,30 @@ function agendaPasRender(){
     var fila=function(t,v){ return '<div style="font-size:12.5px;color:#374151;margin-top:3px"><b>'+t+':</b> '+(v||'<span style="color:#9CA3AF">—</span>')+'</div>'; };
     h+='<div style="'+box+'">'
       +(A.cancelado?'<div style="font-size:12px;color:#991B1B;font-weight:700;margin-bottom:4px">❌ Encuentro cancelado: lo pastoral no se puede cambiar.</div>'
-        :'<div style="font-size:11.5px;color:#6B7280;margin-bottom:4px">'+(agendaSoloConsulta?'🔒 '+AGENDA_MSG_FINALIZADO+' (solo consulta).':'Mensaje, Anuncios y Momentos especiales los cargan los Pastores.')+'</div>')
-      +fila('Título del mensaje', svcEsc(A.titulo))
-      +fila('Mensaje', A.mensaje.map(function(p){ return svcEsc(agendaPasNombre(p)); }).join(', '))
+        :'<div style="font-size:11.5px;color:#6B7280;margin-bottom:4px">'+(agendaSoloConsulta?'🔒 '+AGENDA_MSG_FINALIZADO+' (solo consulta).':'Bienvenida, Anuncios, Mensaje y Momentos especiales los cargan los Pastores.')+'</div>')
+      +fila('Bienvenida', A.bienvenida.map(function(p){ return svcEsc(agendaPasNombre(p)); }).join(', '))
       +fila('Anuncios', A.anuncios.map(function(p){ return svcEsc(agendaPasNombre(p)); }).join(', '))
+      +fila('Mensaje', A.mensaje.map(function(p){ return svcEsc(agendaPasNombre(p)); }).join(', '))
+      +fila('Título del mensaje', svcEsc(A.titulo))
       +A.especiales.map(function(e){ var op=cronoOpcionesAntesDe(A.act.actId).find(function(o){ return o.clave===e.antesDe; });
         return fila('Especial', svcEsc(e.titulo)+(e.personas.length?' — '+e.personas.map(function(p){ return svcEsc(agendaPasNombre(p)); }).join(', '):'')+' <span style="color:#6B7280">('+(op?'antes de '+svcEsc(op.etiqueta):'al final')+')</span>'+(e.indicacion?' <span style="color:#5B21B6">📝 '+svcEsc(e.indicacion)+'</span>':'')); }).join('')
       +'</div>';
     w.innerHTML=h; return;
   }
   h+='<div style="'+box+';display:flex;flex-direction:column;gap:10px">';
-  // Título del mensaje
-  h+='<div><label style="'+AP_LBL+'"><b>Título del mensaje</b> <span style="color:#6B7280">(opcional)</span></label>'
-    +'<input type="text" id="ap-titulo" value="'+svcEsc(A.titulo)+'" placeholder="Ej: Una fe que se ve" oninput="agendaPasTitulo(this.value)">'
-    +'<div style="font-size:10.5px;color:#6B7280;margin-top:3px">El evento sigue llamándose igual en el Calendario, el Cronograma y Mis tareas.</div></div>';
+  // zzzzzzz5: Bienvenida (hasta 3, de Rebaños) — antes "Responsables de este encuentro"
+  h+='<div><label style="'+AP_LBL+'"><b>Bienvenida</b> <span style="color:#6B7280">(hasta '+AGENDA_PAS_MAX.bie+' personas)</span></label>'
+    +(A.bienvenida.length?'<div style="display:flex;flex-wrap:wrap;gap:6px;margin-bottom:6px">'+A.bienvenida.map(function(p,i){ return agendaPasChip(agendaPasNombre(p),"agendaPasQuitar('bie',"+i+")",'👋'); }).join('')+'</div>':'')
+    +(A.bieDeResp?'<div style="font-size:10.5px;color:#92400E;margin-bottom:4px">Eran los "Responsables" de este encuentro: al guardar quedan como Bienvenida.</div>':'')
+    +(A.bienvenida.length<AGENDA_PAS_MAX.bie?agendaPasBuscador('bie'):'')+'</div>';
+  // Anuncios
+  var sug=agendaPasPastores().filter(function(m){ return !A.anuncios.some(function(p){ return p.tipo==='miembro'&&String(p.id)===String(m.id); }); }).slice(0,3);
+  h+='<div><label style="'+AP_LBL+'"><b>Anuncios</b> <span style="color:#6B7280">(1 persona)</span></label>'
+    +'<div style="display:flex;flex-wrap:wrap;gap:6px;align-items:center;margin-bottom:6px">'
+    +A.anuncios.map(function(p,i){ return agendaPasChip(agendaPasNombre(p),"agendaPasQuitar('anu',"+i+")",'📢'); }).join('')
+    +(sug.length?'<span style="font-size:11px;color:#6B7280">Sugeridos:</span>'+sug.map(function(m){
+      return '<button type="button" class="btn btn-sm" style="padding:2px 8px;font-size:11.5px" data-id="'+svcEsc(m.id)+'" onclick="agendaPasElegirEl(\'anu\',this)">'+svcEsc(listName(m))+'</button>'; }).join(''):'')
+    +'</div>'+(A.anuncios.length?'':agendaPasBuscador('anu'))+'</div>';
   // Mensaje
   h+='<div><label style="'+AP_LBL+'"><b>Mensaje</b> <span style="color:#6B7280">(hasta 2 — de Rebaños o invitado externo)</span></label>'
     +(A.mensaje.length?'<div style="display:flex;flex-wrap:wrap;gap:6px;margin-bottom:6px">'+A.mensaje.map(function(p,i){ return agendaPasChip(agendaPasNombre(p),"agendaPasQuitar('msj',"+i+")",'🎤'); }).join('')+'</div>':'')
@@ -11543,14 +11561,10 @@ function agendaPasRender(){
       :'<span onclick="agendaPasExterno(true)" style="display:inline-block;margin-top:5px;font-size:11px;color:#6B7280;cursor:pointer;text-decoration:underline dotted">+ agregar a alguien fuera de Rebaños</span>';
   }
   h+='</div>';
-  // Anuncios
-  var sug=agendaPasPastores().filter(function(m){ return !A.anuncios.some(function(p){ return p.tipo==='miembro'&&String(p.id)===String(m.id); }); }).slice(0,3);
-  h+='<div><label style="'+AP_LBL+'"><b>Anuncios</b> <span style="color:#6B7280">(1 persona)</span></label>'
-    +'<div style="display:flex;flex-wrap:wrap;gap:6px;align-items:center;margin-bottom:6px">'
-    +A.anuncios.map(function(p,i){ return agendaPasChip(agendaPasNombre(p),"agendaPasQuitar('anu',"+i+")",'📢'); }).join('')
-    +(sug.length?'<span style="font-size:11px;color:#6B7280">Sugeridos:</span>'+sug.map(function(m){
-      return '<button type="button" class="btn btn-sm" style="padding:2px 8px;font-size:11.5px" data-id="'+svcEsc(m.id)+'" onclick="agendaPasElegirEl(\'anu\',this)">'+svcEsc(listName(m))+'</button>'; }).join(''):'')
-    +'</div>'+(A.anuncios.length?'':agendaPasBuscador('anu'))+'</div>';
+  // Título del mensaje
+  h+='<div><label style="'+AP_LBL+'"><b>Título del mensaje</b> <span style="color:#6B7280">(opcional)</span></label>'
+    +'<input type="text" id="ap-titulo" value="'+svcEsc(A.titulo)+'" placeholder="Ej: Una fe que se ve" oninput="agendaPasTitulo(this.value)">'
+    +'<div style="font-size:10.5px;color:#6B7280;margin-top:3px">El evento sigue llamándose igual en el Calendario, el Cronograma y Mis tareas.</div></div>';
   // Momentos especiales
   h+='<div><label style="'+AP_LBL+'"><b>Momentos especiales</b> <span style="color:#6B7280">(opcional)</span></label>';
   A.especiales.forEach(function(e,i){
@@ -11582,6 +11596,21 @@ function agendaOvRespRender(){
   w.innerHTML=(chips?'<div style="display:flex;flex-wrap:wrap;gap:6px;margin-bottom:6px">'+chips+'</div>':'')
     +(ro?(chips?'':'<div style="font-size:12px;color:#92400E">Los de la serie</div>')
       :(agendaOvResp.length<AGENDA_PAS_MAX.ovresp?agendaPasBuscador('ovresp','Vacío = los de la serie'):''));
+}
+// zzzzzzz5 (Marito 22/12): en las CELEBRACIONES el recuadro va en este orden y sin "Título de este encuentro" ni
+// "Responsables" (la Bienvenida pasa a ser una tarea pastoral, adentro de lo pastoral). Los demás eventos, como siempre.
+// Los campos ocultos conservan su valor (no se borran al guardar).
+var AGENDA_OV_BLOQUES=['agenda-f-ovb-fecha','agenda-f-ovb-min','agenda-f-ovb-resp','agenda-f-ovb-titulo','agenda-f-ovb-desc','agenda-f-pas-wrap','agenda-f-override-cancel'];
+var AGENDA_OV_ORDEN_CELEB={'agenda-f-ovb-fecha':1,'agenda-f-pas-wrap':2,'agenda-f-ovb-min':3,'agenda-f-ovb-desc':4,'agenda-f-override-cancel':5};
+function agendaOvLayout(celeb){
+  AGENDA_OV_BLOQUES.forEach(function(id){
+    var el=document.getElementById(id); if(!el) return;
+    el.style.order=celeb?String(AGENDA_OV_ORDEN_CELEB[id]||9):'';
+    if(id==='agenda-f-ovb-resp'||id==='agenda-f-ovb-titulo') el.style.display=celeb?'none':'';
+  });
+  var pw=document.getElementById('agenda-f-pas-wrap'); if(pw) pw.style.marginBottom=celeb?'10px':'';
+  var lb=document.getElementById('agenda-f-override-ministerio-lbl');
+  if(lb) lb.innerHTML=celeb?'Propósito de este encuentro <span style="font-weight:400">(viene Adoración; se puede cambiar)</span>':'Propósito / Comunidades de este encuentro <span style="font-weight:400">(opcional)</span>';
 }
 // Aviso arriba del formulario cuando es solo consulta
 function agendaAvisoConsulta(mostrar){
@@ -11787,6 +11816,7 @@ function agendaAbrirForm(eventoId, fechaPrefill, fechaOcurrencia){
     var el=document.getElementById(id); if(el) el.style.display=esCelebBox?'none':'';
   });
   var celNota=document.getElementById('agenda-f-celeb-nota'); if(celNota) celNota.style.display=esCelebBox?'block':'none';
+  agendaOvLayout(esCelebBox); // zzzzzzz5
   if(esCelebBox) agendaPasAbrir(ev, agendaEditingFechaOcurrencia, ovActual);
   else agendaPasCerrar();
 
@@ -11833,6 +11863,8 @@ function agendaAbrirForm(eventoId, fechaPrefill, fechaOcurrencia){
         return '<option value="'+m.id+'">'+m.nombre+(m.area?' / '+m.area:'')+'</option>';
       }).join('');
     ovMinSel.value=(mostrarOverride&&ovActual.ministerioId)?ovActual.ministerioId:'';
+    // zzzzzzz5: en las celebraciones viene elegido Adoración (se puede cambiar)
+    if(esCelebBox&&!ovActual.ministerioId){ var _pAdo=cronoPropAdoracionId(); if(_pAdo!==null&&_pAdo!==undefined&&(S.ministerios||[]).some(function(m){ return m&&String(m.id)===String(_pAdo); })) ovMinSel.value=String(_pAdo); }
   }
 
   // Personas asignadas
@@ -25899,6 +25931,7 @@ function cronoAvisarError(e){
   console.error('[CRONO]', e);
   var cod=e&&e.cod;
   if(cod==='CRONO_CANCELADA') alert('Este encuentro está cancelado en la Agenda. No se guardó nada.');
+  else if(cod==='CRONO_ORDEN_CAMBIADO') alert('El Orden cambió recién (lo editó otra persona). Se muestra el que está guardado. No se cambió nada.');
   else if(cod==='CRONO_MODELO_NO') alert('Ese modelo de Orden ya no existe (lo cambió otra persona). Elegí otro. No se guardó nada.');
   else if(cod==='CRONO_ORDEN_YA') alert('Esta celebración ya tiene orden (lo cargó otra persona recién). Se muestra el que está guardado.');
   else if(cod==='CRONO_SIN_PERMISO_CANCIONES') alert('No tenés permiso para agregar o editar canciones del Cancionero.');
@@ -26936,7 +26969,7 @@ function cronoMisTareasDatos(){
   return items.sort(function(x,y){ return (x.act.fecha+x.act.horario).localeCompare(y.act.fecha+y.act.horario); });
 }
 // ── zzzzzz4 · Cronograma 3.1: datos de lo pastoral (los usa el recuadro "Solo el encuentro" de la Agenda) ──
-var AGENDA_PAS_MAX={msj:2, anu:1, ovresp:3, esp:6};
+var AGENDA_PAS_MAX={msj:2, anu:1, ovresp:3, esp:6, bie:3};
 
 // zzzzzz5: un encuentro ya pasado (su día real es anterior a hoy, hora de Buenos Aires) solo lo cambia el Super Admin
 function agendaEncuentroPasado(ev, fechaSerie){
@@ -26954,7 +26987,7 @@ function agendaEsCelebracion(id){
   try{ return (cronoConfig().eventosCelebracion||[]).map(String).indexOf(String(id))>=0; }catch(e){ return false; }
 }
 function agendaPuedePastoral(){ return isSuperAdmin()||canEjecutar('crono_asignar_pastoral'); }
-// Tarea del catálogo: por su id fijo (cp_mensaje, cp_anuncios, cp_especiales) o, si no está, por el nombre
+// Tarea del catálogo: por su id fijo (cp_mensaje, cp_anuncios, cp_especiales, cp_bienvenida) o, si no está, por el nombre
 function agendaPasPuesto(clave){
   if(!S.crono) cronoCargarLS();
   var p=cronoTarea('cp_'+clave); if(p) return p;
@@ -26972,8 +27005,9 @@ function agendaPasRegMensaje(actId){ return (S.crono.mensaje||[]).find(function(
 function agendaPasLeer(act, legacy){
   if(!S.crono) cronoCargarLS();
   var rec=agendaPasRegMensaje(act.actId);
-  var pm=agendaPasPuesto('mensaje'), pa=agendaPasPuesto('anuncios'), pe=agendaPasPuesto('especiales');
-  var st={titulo:rec?(rec.titulo||''):'', mensaje:[], anuncios:[], especiales:[], deAgenda:false};
+  var pm=agendaPasPuesto('mensaje'), pa=agendaPasPuesto('anuncios'), pe=agendaPasPuesto('especiales'), pb=agendaPasPuesto('bienvenida');
+  var st={titulo:rec?(rec.titulo||''):'', mensaje:[], anuncios:[], especiales:[], bienvenida:[], deAgenda:false};
+  if(pb) st.bienvenida=agendaPasAsigs(act.actId,pb.id,null).map(agendaPasPersonaDeAsig); // zzzzzzz5
   if(rec) st.mensaje=pm?agendaPasAsigs(act.actId,pm.id,null).map(agendaPasPersonaDeAsig):[];
   else {
     st.mensaje=(legacy||[]).filter(function(p){ return p&&(p.tipo==='miembro'?(p.id!==undefined&&p.id!==null):!!p.nombre); })
@@ -26988,7 +27022,7 @@ function agendaPasLeer(act, legacy){
   return st;
 }
 function agendaPasNorm(st){
-  return JSON.stringify({t:String(st.titulo||'').trim(), m:(st.mensaje||[]).map(agendaPasKey), a:(st.anuncios||[]).map(agendaPasKey),
+  return JSON.stringify({t:String(st.titulo||'').trim(), m:(st.mensaje||[]).map(agendaPasKey), a:(st.anuncios||[]).map(agendaPasKey), b:(st.bienvenida||[]).map(agendaPasKey),
     e:(st.especiales||[]).map(function(e){ return {id:e.id||null, t:String(e.titulo||'').trim(), i:String(e.indicacion||'').trim(), a:e.antesDe||'', p:(e.personas||[]).map(agendaPasKey)}; })});
 }
 // Operaciones de cronoLote para dejar la actividad como "des" (deseado). Lanza error si falta algo.
@@ -27029,6 +27063,18 @@ function agendaPasOps(act, des){
   var msj=(des.mensaje||[]).slice(0,AGENDA_PAS_MAX.msj), anu=(des.anuncios||[]).slice(0,AGENDA_PAS_MAX.anu);
   var pm=agendaPasPuesto('mensaje'); if(msj.length||pm) diff(pm||puesto('mensaje','Mensaje'), null, msj, (pm&&pm.nombre)||'Mensaje');
   var pa=agendaPasPuesto('anuncios'); if(anu.length||pa) diff(pa||puesto('anuncios','Anuncios'), null, anu, (pa&&pa.nombre)||'Anuncios');
+  // zzzzzzz5: Bienvenida (hasta 3). Si la tarea no está en el catálogo, se agrega sola (como Anuncios: del Propósito de Pastoral)
+  var bie=(des.bienvenida||[]).filter(function(x){ return x&&x.tipo==='miembro'; }).slice(0,AGENDA_PAS_MAX.bie);
+  var pb=agendaPasPuesto('bienvenida');
+  if(!pb&&bie.length){
+    var base=agendaPasPuesto('anuncios')||agendaPasPuesto('mensaje');
+    if(!base) throw cronoErr('CRONO_SIN_TAREA','Falta la tarea "Anuncios" en el catálogo del Cronograma (Adoración → ⚙️ Tareas).');
+    pb={id:'cp_bienvenida', nombre:'Bienvenida', respTipo:base.respTipo, respId:base.respId, cantidad:'varias', obligatorio:false, llevaTitulo:false,
+      orden:(Number(base.orden)||0)-0.5, activo:true, plantillas:['celebracion']};
+    ops.push({clave:CRONO_K.puestos, registro:pb});
+    evs.push({accion:'tarea_crear', entidad:CRONO_K.puestos, entidadId:pb.id, despues:{tarea:'Bienvenida', auto:true}});
+  }
+  if(pb) diff(pb, null, bie, pb.nombre||'Bienvenida');
   // Momentos especiales
   var pe=agendaPasPuesto('especiales');
   var exEsp=(S.crono.especiales||[]).filter(function(e){ return e&&e.actId===act.actId; });
@@ -27121,7 +27167,7 @@ function cronoMensajeDe(act){
 // zzzzzz4: tareas pastorales (las carga Pastoral desde el recuadro del encuentro en la Agenda)
 function cronoTareaEsPastoral(p){
   if(!p) return false;
-  return ['mensaje','anuncios','especiales'].some(function(k){ var x=agendaPasPuesto(k); return x&&cronoMismoId(x.id,p.id); });
+  return ['mensaje','anuncios','especiales','bienvenida'].some(function(k){ var x=agendaPasPuesto(k); return x&&cronoMismoId(x.id,p.id); });
 }
 // Nombre de la tarea de una asignación: un Momento especial muestra su título
 function cronoTareaTxtAsig(a, p){
@@ -27228,7 +27274,7 @@ function cronoModeloSugerido(actId){
   var ev=a&&a.eventoId, mejor=null;
   if(ev!==undefined&&ev!==null&&ev!==''){
     (S.crono.log||[]).forEach(function(l){
-      if(!l||l.accion!=='orden_desde_plantilla'||!l.despues||!l.despues.modeloId) return;
+      if(!l||(l.accion!=='orden_desde_plantilla'&&l.accion!=='orden_cambiar_modelo')||!l.despues||!l.despues.modeloId) return;
       var i=cronoActInfo(l.actId);
       if(String(i.eventoId)!==String(ev)) return;
       if(!mejor||(Number(l.en)||0)>(Number(mejor.en)||0)) mejor=l;
@@ -27506,6 +27552,13 @@ function cronoAnunciosTxt(act){
   var pa=agendaPasPuesto('anuncios'); if(!pa) return '';
   return agendaPasAsigs(act.actId, pa.id, null).map(function(a){ return cronoNombreAsig(a).replace(/ \(invitado\)$/,''); }).join(', ');
 }
+// zzzzzzz5: el momento "Bienvenida" del Orden muestra quién la da (tarea pastoral, como Anuncios)
+function cronoMomentoEsBienvenida(m){ return !!(m&&m.origen!=='especial'&&!cronoMomentoEsMensaje(m)&&!cronoMomentoEsAnuncios(m)&&normName(m.nombre).indexOf('bienvenida')===0); }
+function cronoBienvenidaTxt(act){
+  if(!act) return '';
+  var pb=agendaPasPuesto('bienvenida'); if(!pb) return '';
+  return agendaPasAsigs(act.actId, pb.id, null).map(function(a){ return cronoNombreAsig(a).replace(/ \(invitado\)$/,''); }).join(', ');
+}
 function cronoMomentoPastoralTxt(act, m){
   if(m&&m.origen==='especial'&&m.especialId){
     var pe=agendaPasPuesto('especiales'); if(!pe||!act) return '';
@@ -27513,6 +27566,7 @@ function cronoMomentoPastoralTxt(act, m){
   }
   if(cronoMomentoEsMensaje(m)) return cronoMensajeTxt(act);
   if(cronoMomentoEsAnuncios(m)) return cronoAnunciosTxt(act);
+  if(cronoMomentoEsBienvenida(m)) return cronoBienvenidaTxt(act);
   return '';
 }
 // zzzzzz8 (pedido de Marito 15/12): lo que viene de Pastoral (Mensaje, Anuncios, Momentos especiales) se ve en naranja
@@ -27524,7 +27578,7 @@ function cronoPedidoEspecial(m){
   var e=(S.crono.especiales||[]).find(function(x){ return x&&x.id===m.especialId; });
   return e?String(e.indicacion||'').trim():'';
 }
-function cronoMomentoIcono(m){ return m&&m.origen==='especial'?'✨':cronoMomentoEsAnuncios(m)?'📢':'💬'; }
+function cronoMomentoIcono(m){ return m&&m.origen==='especial'?'✨':cronoMomentoEsAnuncios(m)?'📢':cronoMomentoEsBienvenida(m)?'👋':'💬'; }
 // zzzzzz4: una sola fuente (Cronograma si la fecha tiene registro; si no, la Agenda) y con el Título del mensaje
 function cronoMensajeTxt(act){
   var d=cronoMensajeDe(act), n=d.nombres.join(', ');
@@ -27564,6 +27618,49 @@ async function cronoOrdenDesdeHabitual(act, cer, modeloId){
     {antes:cronoValidarCierre(act, cer), validarNube:function(docs){
       var l=[]; try{ l=JSON.parse((docs.cronograma||{})[CRONO_K.momentos]||'[]')||[]; }catch(e){}
       if(l.some(function(m){ return m&&m.actId===act.actId; })) throw cronoErr('CRONO_ORDEN_YA');
+    }});
+}
+// zzzzzzz5 (Marito 22/12): 🔄 Cambiar modelo en un Orden ya armado — versión simple: los momentos del Orden se reemplazan
+// por los del modelo; se pierden sus canciones e indicaciones (se avisa antes); los Momentos especiales de Pastoral
+// se conservan (con lo que tengan) y se vuelven a ubicar según "Va antes de". Si otra persona cambió el Orden
+// mientras tanto, no se guarda nada.
+function cronoOrdenResumenCambio(actId){
+  var moms=cronoMomentosAct(actId).filter(function(m){ return m.origen!=='especial'; }), c=0, i=0;
+  moms.forEach(function(m){ c+=cronoItemsMomento(m.id).length; i+=cronoIndicMomento(m.id).length; });
+  return {momentos:moms.length, canciones:c, indicaciones:i, especiales:cronoMomentosAct(actId).length-moms.length};
+}
+async function cronoCambiarModelo(act, cer, modeloId){
+  var mod=cronoModeloOrden(modeloId);
+  if(!mod) throw cronoErr('CRONO_MODELO_NO');
+  var actuales=cronoMomentosAct(act.actId);
+  if(!actuales.length) throw cronoErr('CRONO_ORDEN_CAMBIADO');
+  var res=cronoOrdenResumenCambio(act.actId);
+  var ops=cronoOpAct(act), quedan=[];
+  actuales.forEach(function(m){
+    if(m.origen==='especial'){ quedan.push(m); return; }
+    ops.push({clave:CRONO_K.momentos, quitar:m.id});
+    cronoItemsMomento(m.id).forEach(function(i){ ops.push({clave:CRONO_K.items, quitar:i.id}); });
+    cronoIndicMomento(m.id).forEach(function(i){ ops.push({clave:CRONO_K.indic, quitar:i.id}); });
+  });
+  var lista=mod.momentos.map(function(m){ return {id:cronoNuevoId('cm'), actId:act.actId, nombre:m.nombre, esMusica:!!m.esMusica, esMensaje:!!m.esMensaje, esAnuncios:!!m.esAnuncios,
+      hora:'', nota:'', origen:'plantilla', modeloId:mod.id}; });
+  var nuevos=lista.slice();
+  quedan.forEach(function(m){
+    var e=(S.crono.especiales||[]).find(function(x){ return x&&x.id===m.especialId; });
+    cronoUbicarEnLista(lista, m, e?(e.antesDe||''):'');
+  });
+  lista.forEach(function(m,i){
+    if(nuevos.indexOf(m)>=0){ m.orden=i+1; ops.push({clave:CRONO_K.momentos, registro:m}); }
+    else if((Number(m.orden)||0)!==i+1) ops.push({clave:CRONO_K.momentos, registro:{id:m.id, actId:m.actId, orden:i+1}});
+  });
+  var idsAntes=actuales.map(function(m){ return m.id; }).sort().join();
+  return cronoLote(ops, [cronoEv({accion:'orden_cambiar_modelo', entidad:CRONO_K.momentos,
+      antes:{momentos:res.momentos, canciones:res.canciones, indicaciones:res.indicaciones},
+      despues:{momentos:lista.length, modeloId:mod.id, modelo:mod.nombre}}, act, cer)],
+    {antes:cronoValidarCierre(act, cer), validarNube:function(docs){
+      var l=[]; try{ l=JSON.parse((docs.cronograma||{})[CRONO_K.momentos]||'[]')||[]; }catch(e){}
+      var enNube=l.filter(function(m){ return m&&m.actId===act.actId; }).map(function(m){ return m.id; }).sort().join();
+      if(enNube!==idsAntes) throw cronoErr('CRONO_ORDEN_CAMBIADO');
     }});
 }
 async function cronoGuardarMomento(act, datos, cer){
@@ -27798,6 +27895,7 @@ function cronoRenderOrdenAct(){
     el.innerHTML=h; return;
   }
   var tareas=cronoTareasOrdenadas().filter(function(p){ return p.activo!==false; });
+  if(puede) h+='<div style="display:flex;justify-content:flex-end;margin-bottom:8px">'+cronoBtn('🔄 Cambiar modelo',"cronoAbrirCambiarModelo('"+id+"')",'background:#fff')+'</div>'; // zzzzzzz5
   h+=cronoAvisoSinUbicarHtml(act.actId);
   var cxM=cronoCxPorMomento(act, moms); // zzzzzz8: Conexión en el Orden, solo lectura
   moms.forEach(function(m,i){
@@ -27812,7 +27910,7 @@ function cronoRenderOrdenAct(){
       +(cronoMomentoUnible(act.actId, m.id)?cronoBtn('🔗 Unir',"cronoAccionUnir('"+id+"','"+mid+"')",'padding:1px 6px'):'')
       +cronoBtn('✏️',"cronoFormMomento('"+id+"','"+mid+"')")+cronoBtn('🗑',"cronoAccionQuitarMomento('"+id+"','"+mid+"')",'color:#B91C1C');
     h+='</div>';
-    if(cronoMomentoEsMensaje(m)||cronoMomentoEsAnuncios(m)||m.origen==='especial'){ var mt=cronoMomentoPastoralTxt(act, m); h+='<div style="font-size:12.5px;color:#374151;margin-top:4px">'+cronoMomentoIcono(m)+' '+(mt?cronoEsc(mt):'<span style="color:#9CA3AF">Sin cargar en la Agenda</span>')+'</div>';
+    if(cronoMomentoEsMensaje(m)||cronoMomentoEsAnuncios(m)||cronoMomentoEsBienvenida(m)||m.origen==='especial'){ var mt=cronoMomentoPastoralTxt(act, m); h+='<div style="font-size:12.5px;color:#374151;margin-top:4px">'+cronoMomentoIcono(m)+' '+(mt?cronoEsc(mt):'<span style="color:#9CA3AF">Sin cargar en la Agenda</span>')+'</div>';
       var pd=cronoPedidoEspecial(m); if(pd) h+='<div style="font-size:12px;color:#5B21B6;background:#F5F3FF;border-radius:6px;padding:3px 7px;margin-top:4px">📝 Pedido de Pastoral: '+cronoEsc(pd)+'</div>'; }
     if(m.nota) h+='<div style="font-size:12px;color:#6B7280;margin-top:2px">'+cronoEsc(m.nota)+'</div>';
     if(m.esMusica){
@@ -27862,6 +27960,31 @@ async function cronoAccionOrden(actId, fn, okMsg){
 function cronoAccionOrdenHabitual(actId){
   var mod=cronoModeloElegidoPara(actId); // zzzzzzz4: el modelo elegido en la lista
   return cronoAccionOrden(actId, function(act,cer){ return cronoOrdenDesdeHabitual(act,cer,mod.id); }, '✅ Orden cargado con el modelo "'+mod.nombre+'"');
+}
+function cronoAbrirCambiarModelo(actId){
+  if(!cronoPuedeEditarOrden()){ alert('No tenés permiso para editar el orden.'); return; }
+  var mods=cronoModelosOrden(), act=cronoActDe(actId), sel=cronoModeloSugerido(actId), res=cronoOrdenResumenCambio(actId), id=cronoEsc(actId);
+  var perd=[]; if(res.canciones) perd.push(res.canciones+' canción'+(res.canciones>1?'es':'')); if(res.indicaciones) perd.push(res.indicaciones+' indicaci'+(res.indicaciones>1?'ones':'ón'));
+  var b='<div style="font-size:13px;color:#374151;margin-bottom:10px">Reemplaza los momentos de este Orden por los del modelo que elijas.</div>'
+    +'<label for="crono-cm-sel" style="font-size:13px;font-weight:600;display:block;margin-bottom:4px">Modelo</label>'
+    +'<select id="crono-cm-sel" onchange="cronoCambiarModeloVista()" style="width:100%;padding:6px 8px;border:1.5px solid #E5E7EB;border-radius:8px;margin-bottom:8px">'
+    +mods.map(function(m){ return '<option value="'+cronoEsc(m.id)+'"'+(m.id===sel.id?' selected':'')+'>'+cronoEsc(m.nombre)+(m.predeterminado?' ★ predeterminado':'')+'</option>'; }).join('')+'</select>'
+    +'<div id="crono-cm-vista" style="background:#F8FAFC;border:1px solid #E5E7EB;border-radius:10px;padding:8px 10px;margin-bottom:10px">'+cronoModeloVistaHtml(sel)+'</div>'
+    +'<div style="background:#FEF2F2;border:1px solid #FECACA;border-radius:10px;padding:8px 10px;font-size:12.5px;color:#991B1B;margin-bottom:10px">⚠️ Se borran los '+res.momentos+' momentos actuales'
+    +(perd.length?' <b>con '+perd.join(' y ')+'</b>':'')+'. Las horas también se vuelven a cargar.'
+    +(res.especiales?' Los Momentos especiales de Pastoral se conservan y se vuelven a ubicar.':'')+' Queda en el 📜 Historial.</div>'
+    +'<div style="display:flex;gap:8px;justify-content:flex-end">'+cronoBtn('Cancelar','cronoCerrarModal()')
+    +'<button class="btn btn-sm" style="background:#B91C1C;color:#fff;border-color:#B91C1C;font-weight:700" onclick="cronoAccionCambiarModelo(\''+id+'\')">🔄 Cambiar modelo</button></div>';
+  cronoModal('🔄 Cambiar modelo — '+cronoEsc(cronoActTitulo(act)), b);
+}
+function cronoCambiarModeloVista(){
+  var s=document.getElementById('crono-cm-sel'), v=document.getElementById('crono-cm-vista'), m=s?cronoModeloOrden(s.value):null;
+  if(v&&m) v.innerHTML=cronoModeloVistaHtml(m);
+}
+function cronoAccionCambiarModelo(actId){
+  var s=document.getElementById('crono-cm-sel'), mod=s?cronoModeloOrden(s.value):null;
+  if(!mod){ alert('Elegí un modelo.'); return; }
+  return cronoAccionOrden(actId, function(act,cer){ return cronoCambiarModelo(act,cer,mod.id); }, '✅ Orden cambiado al modelo "'+mod.nombre+'"');
 }
 function cronoAccionMoverMomento(actId, momId, dir){ return cronoAccionOrden(actId, function(act,cer){ return cronoMoverMomento(act,momId,dir,cer); }); }
 function cronoAccionMoverItem(actId, itId, dir){ return cronoAccionOrden(actId, function(act,cer){ return cronoMoverItem(act,itId,dir,cer); }); }

@@ -26,7 +26,7 @@ function armar(op){
   const globals=['agendaEditingId','agendaEditingFechaOcurrencia','agendaSelectedResponsablesIds','agendaSelectedMensaje','agendaSelectedPersonas','agendaSelectedTipoActividad']
     .map(v=>'var '+v+'=null;').join('\n');
   w.eval(MARCA_SRC+html.match(/const DIAS_SEMANA=\[[^\n]*\];/)[0].replace('const ','var ')+'\n'+globals+'\n'+vars+'\nvar AP_LBL='+JSON.stringify(html.match(/var AP_LBL='([^']*)';/)[1])+';\n'+
-    extraer(AGENDA_FN)+'\n'+['agendaLeerMovimiento','agendaMinisterioLabel','agendaOvLayout'].map(opcional).join('\n')+'\n'+OV_VARS+REGION+
+    extraer(AGENDA_FN)+'\n'+['agendaLeerMovimiento','agendaMinisterioLabel','agendaOvLayout','agendaPasSimplesDesc','agendaPasCampoDesc','agendaPasCampoMax'].map(opcional).join('\n')+'\n'+OV_VARS+REGION+
     `\nvar COMENT_MIN=12, PERMISOS={};
     function svcEsc(t){ return String(t==null?'':t).replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/>/g,'&gt;').split(String.fromCharCode(34)).join('&quot;'); }
     function isSuperAdmin(){ return !!_op.superAdmin; }

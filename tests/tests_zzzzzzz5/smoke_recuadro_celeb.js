@@ -55,5 +55,17 @@ const tl=pasTxt(w), pl=['Bienvenida:','Anuncios:','Mensaje:','Título del mensaj
 t('solo lectura: Bienvenida, Anuncios, Mensaje y Título del mensaje, en ese orden',pl.every(p=>p>=0)&&pl.every((p,i)=>!i||p>pl[i-1]),tl);
 t('solo lectura: avisa quién lo carga',/Bienvenida, Anuncios, Mensaje y Momentos especiales los cargan los Pastores/.test(tl));
 
+// ── Tareas pastorales de la iglesia (catálogo): una nueva y una renombrada aparecen en el recuadro ──
+w=armar({superAdmin:true,usuario:{id:1,name:'Marito',memberId:55}});
+const cat=JSON.parse(w.localStorage.getItem('gdv_crono_puestos'));
+cat.find(p=>p.id==='cp_anuncios').nombre='Avisos';
+cat.push({id:'cp_orofr',nombre:'Oración por la ofrenda',grupo:'pastoral',icono:'🙏',respTipo:'proposito',respId:4,cantidad:'una',maxPersonas:1,orden:2.5,activo:true,plantillas:['celebracion']});
+w.localStorage.setItem('gdv_crono_puestos',JSON.stringify(cat)); w.eval('cronoCargarLS()');
+w.eval("agendaAbrirForm(501,null,'2026-12-27')");
+const tn=pasTxt(w), pn=['Bienvenida','Avisos','Oración por la ofrenda','Mensaje','Título del mensaje'].map(x=>tn.indexOf(x));
+t('catálogo: la tarea nueva aparece con su nombre, en el orden del catálogo',pn.every(p=>p>=0)&&pn.every((p,i)=>!i||p>pn[i-1]),pn.join());
+t('catálogo: Anuncios renombrado se ve "Avisos"',/Avisos\s*\(1 persona\)/.test(tn)&&!/Anuncios/.test(tn));
+w.eval("agendaPasElegir('o_cp_orofr',56)");
+t('catálogo: se elige en la tarea nueva (1 persona) con su ícono',w.eval("JSON.stringify(agendaPasState.otras.o_cp_orofr)")==='[{"tipo":"miembro","id":56}]'&&/🙏/.test(pasTxt(w))&&!g(w,'ap-in-o_cp_orofr')&&w.eval('agendaPasCambio()')===true);
 console.log((fail?'❌':'✅')+' smoke_recuadro_celeb: '+ok+' OK · '+fail+' fallas');
 process.exit(fail?1:0);

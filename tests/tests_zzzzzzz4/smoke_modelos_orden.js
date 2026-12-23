@@ -44,14 +44,14 @@ const MODS=[{id:'mod_base',nombre:'Celebración',predeterminado:true,momentos:[{
 let w=armar(LPP);
 const act=w.eval('cronoProximasActividades(4)[0].actId');
 w.eval('openAdoracion()'); w.eval("cronoIr('orden')");
-t('2. Orden: botón ⚙️ Modelos de Orden para quien edita el Orden',!!btn(w,/⚙️ Modelos de Orden/));
+t('2. Orden: botón ⚙️ (Modelos | Configuración) del Orden para quien edita el Orden',!!btn(w,/⚙️ (Modelos de Orden|Configuración del Orden)/));
 w.eval("cronoAbrirOrden('"+act+"')");
 let tx=txt(w);
 t('actividad sin Orden: elegir un modelo o armar a mano',/Elegí un modelo o armalo a mano/.test(tx)&&/📋 Usar este modelo/.test(tx)&&/＋ Momento \(armar a mano\)/.test(tx));
 t('lista de modelos: el de siempre, ★ predeterminado',qa(w,'#crono-modelo-sel option').length===1&&/Celebración ★ predeterminado/.test(q(w,'#crono-modelo-sel').textContent));
 t('vista previa con los momentos de siempre',/Bienvenida → 🎵 Canciones → Anuncios y Ofrendas → 🎵 Canciones → 🎤 Mensaje → 🎵 Canción final/.test(tx),tx);
 t('la lista tiene su etiqueta (accesible)',!!q(w,'label[for="crono-modelo-sel"]'));
-t('el botón ⚙️ Modelos de Orden también está en la actividad',!!btn(w,/⚙️ Modelos de Orden/));
+t('el botón ⚙️ (Modelos | Configuración) del Orden también está en la actividad',!!btn(w,/⚙️ (Modelos de Orden|Configuración del Orden)/));
 
 // ── Con modelos guardados ──
 w=armar(LPP, MODS);
@@ -71,7 +71,7 @@ t('sin crono_orden_editar: sin lista ni "Usar este modelo"',!q(ws,'#crono-modelo
 // ── Editor ──
 w.eval('cronoAbrirModelos()');
 tx=txt(w);
-t('editor: título, quién puede y la lista de modelos',/⚙️ Modelos de Orden/.test(tx)&&/Pueden editarlos: Pastor\/a, Líder de Adoración y Super Admin/.test(tx)&&/Modelos de la iglesia/.test(tx)&&/★ Predeterminado/.test(tx));
+t('editor: título, quién puede y la lista de modelos',/⚙️ (Modelos de Orden|Configuración del Orden)/.test(tx)&&/Modelos de Orden/.test(tx)&&/Pueden editarlos: Pastor\/a, Líder de Adoración y Super Admin/.test(tx)&&/Modelos de la iglesia/.test(tx)&&/★ Predeterminado/.test(tx));
 t('editor: nombre, casilla predeterminado y momentos',q(w,'#crono-mod-nombre').value==='Celebración'&&q(w,'#crono-mod-pred').checked&&qa(w,'[id^="crono-mom-nom-"]').length===3);
 t('editor: marcas 🎵 Mensaje 📢 por momento',qa(w,'#crono-content button[aria-pressed]').length===9&&qa(w,'button[aria-pressed="true"]').length===2);
 t('editor: Guardar, Cancelar, Duplicar, Eliminar, ＋ Nuevo modelo, ＋ Agregar momento',['💾 Guardar','Cancelar','⧉ Duplicar','🗑 Eliminar modelo','＋ Nuevo modelo','＋ Agregar momento'].every(s=>qa(w,'#crono-content button').some(b=>b.textContent===s)));

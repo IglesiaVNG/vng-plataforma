@@ -39,7 +39,7 @@ t('muestra 4 próximas celebraciones',w.document.querySelectorAll('#crono-conten
 w.eval("cronoIr('tareas')"); txt=w.document.getElementById('app-content').textContent;
 t('catálogo ordenado por orden',txt.indexOf('Dirige')<txt.indexOf('Voces'));
 t('responsables legibles',/Propósito Adoración/.test(txt)&&/Área Voces/.test(txt)&&/Área no encontrada/.test(txt));
-t('pantalla ⚙️ Tareas con la columna "Tarea"',/⚙️ Tareas/.test(txt)&&[...w.document.querySelectorAll('th')].some(th=>th.textContent==='Tarea')&&![...w.document.querySelectorAll('th')].some(th=>th.textContent==='Puesto'));
+t('pantalla ⚙️ Tareas con la columna "Tarea"',/⚙️ (Tareas|Configuración del Orden)/.test(txt)&&[...w.document.querySelectorAll('th')].some(th=>th.textContent==='Tarea')&&![...w.document.querySelectorAll('th')].some(th=>th.textContent==='Puesto'));
 w.eval("cronoIr('alta')"); txt=w.document.getElementById('app-content').textContent;
 t('botón Guardar para Super Admin',/💾 Guardar/.test(txt));
 w.eval('superAdmin=false');

@@ -86,7 +86,7 @@ const guardar=async(d,act,st)=>{ vm.runInContext('var _st='+JSON.stringify(st),d
   t('zzzzzz7: al Guardar sin tocar nada, entra antes del Mensaje',JSON.stringify(nombres(A3).slice(4,6))==='["Cena del Señor","Mensaje"]'&&!R(SA,"cronoEspecialesSinUbicar('"+A3+"').length"),nombres(A3));
   // Interfaz
   t('recuadro: selector "Va antes de" con "Al final"',/Va antes de:/.test(html)&&/onchange="agendaPasEspAntes\('\+i\+',this\.value\)"/.test(html)&&/>Al final<\/option>/.test(html));
-  t('editor del Orden: el especial muestra sus asignados',/cronoMomentoEsAnuncios\(m\)\|\|(cronoMomentoEsBienvenida\(m\)\|\|)?m\.origen==='especial'\)\{ var mt=cronoMomentoPastoralTxt\(act, m\)/.test(html));
+  t('editor del Orden: el especial muestra sus asignados',/m\.origen==='especial'(\)|\|\|cronoMomentoTareaPastoral\(m\)\))\{ var mt=cronoMomentoPastoralTxt\(act, m\)/.test(html));
   console.log((fail?'❌':'✅')+' test_especiales_orden: '+ok+' OK · '+fail+' fallas');
   process.exit(fail?1:0);
 })().catch(e=>{ console.log('❌ test_especiales_orden se cortó: '+(e&&e.stack||e)); process.exit(1); });

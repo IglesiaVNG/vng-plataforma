@@ -94,7 +94,7 @@ setTimeout(()=>{
   // ── Super Admin: Tareas ──
   const s=armar({superAdmin:true,usuario:{id:1,name:'Marito',memberId:55}});
   s.eval('openAdoracion()'); s.eval("cronoIr('tareas')");
-  t('Tareas: tabla con ▲▼, ✏️ y 🗑, y Propósito del módulo',/⚙️ Tareas/.test(txt(s))&&qa(s,'button').some(b=>b.textContent==='▼')&&qa(s,'button').some(b=>b.textContent==='✏️')&&q(s,'#crono-prop-ador'));
+  t('Tareas: tabla con ▲▼, ✏️ y 🗑, y Propósito del módulo',/⚙️ (Tareas|Configuración del Orden)/.test(txt(s))&&qa(s,'button').some(b=>b.textContent==='▼')&&qa(s,'button').some(b=>b.textContent==='✏️')&&q(s,'#crono-prop-ador'));
   t('Tareas: marca las de Adoración',(txt(s).match(/Adoración/g)||[]).length>=2);
   s.eval("cronoTareaForm(null)");
   t('formulario de tarea con responsable por Propósito y Área',q(s,'#crono-t-resp')&&/Área Voces/.test(q(s,'#crono-t-resp').textContent)&&/Propósito Pastoral/.test(q(s,'#crono-t-resp').textContent));

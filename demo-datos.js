@@ -9,7 +9,7 @@
 (function(){
 'use strict';
 var DEMO_HOST='app-ministerial-demo.vercel.app';
-var VERSION_DATOS='2026-12-15a';
+var VERSION_DATOS='2026-12-26a';
 
 // ── Utilidades de fecha (hora local) ──
 function d0(d){ var x=new Date(d); x.setHours(0,0,0,0); return x; }
@@ -263,6 +263,7 @@ var PUESTOS=[
   ['cp_sonido','Sonido','area',AREA.sonido,'una',true,['celebracion','ensayo']],
   ['cp_multimedia','Multimedia','area',AREA.multimedia,'una',true,['celebracion','ensayo']],
   ['cp_mensaje','Mensaje','proposito',MIN.pastoral,'una',true,['celebracion']],
+  ['cp_bienvenida','Bienvenida','proposito',MIN.pastoral,'varias',false,['celebracion']],
   ['cp_anuncios','Anuncios','proposito',MIN.pastoral,'una',true,['celebracion']],
   ['cp_especiales','Especiales','proposito',MIN.pastoral,'varias',false,['celebracion']],
   ['cp_anfitriones','Anfitriones','area',AREA.conexion,'varias',true,['celebracion']],
@@ -278,6 +279,11 @@ function cronograma(hoy,T){
   var t=T, nt=function(){ return ++t; };
   var puestos=PUESTOS.map(function(p,i){ return {id:p[0], nombre:p[1], respTipo:p[2], respId:p[3], cantidad:p[4], obligatorio:p[5],
     plantillas:p[6], llevaTitulo:p[0]==='cp_especiales', orden:i+1, activo:true, _ts:nt()}; });
+  // zzzzzzz8: Bienvenida (después de Apertura) y Anuncios (antes de Ofrendas) son momentos propios de Pastoral
+  puestos.forEach(function(p){
+    if(p.id==='cp_bienvenida'){ p.grupo='pastoral'; p.aceptacion='no'; p.maxPersonas=2; p.enOrden={modo:'propio', pos:'despues', momento:'Apertura'}; }
+    if(p.id==='cp_anuncios'){ p.grupo='pastoral'; p.aceptacion='no'; p.enOrden={modo:'propio', pos:'antes', momento:'Ofrendas'}; }
+  });
   var repertorio=CANCIONES.map(function(c){ return {id:c[0], titulo:c[1], youtube:'', tonoHabitual:{nota:c[2],modo:c[3]}, activa:true, _ts:nt()}; });
   var dom1=proxDia(mas(hoy,1),0), dom2=mas(dom1,7);   // los dos próximos domingos (nunca hoy, así no "cierra" a las 00:00)
   var A1='cel_'+iso(dom1)+'_1000', A2='cel_'+iso(dom2)+'_1000';
@@ -295,6 +301,7 @@ function cronograma(hoy,T){
   ok(a(A1,'cp_guitarra',1009)); var bajo=a(A1,'cp_bajo',1013); ok(a(A1,'cp_teclado',1014),'lider'); ok(a(A1,'cp_bateria',1011));
   ok(a(A1,'cp_sonido',1015)); a(A1,'cp_multimedia',1016);
   a(A1,'cp_mensaje',1001,{origen:'rebanos'}); a(A1,'cp_anuncios',1002,{origen:'rebanos'});
+  a(A1,'cp_bienvenida',1006,{origen:'rebanos'}); a(A1,'cp_bienvenida',1005,{origen:'rebanos'});
   a(A1,'cp_especiales',1008,{origen:'rebanos', especialId:'dm_es1'});
   a(A1,'cp_anfitriones',1017); a(A1,'cp_anfitriones',1006); a(A1,'cp_mesa',1018); a(A1,'cp_mesa',1005);
   a(A1,'cp_recepcion',null,{grupoId:G.hombres, grupoTipo:'gdv', nombre:'Grupo Hombres Centro', origen:'grupo'});
@@ -302,23 +309,49 @@ function cronograma(hoy,T){
     creadoPor:{userId:null, nombre:'Federico Luna'}, ts:tsDe(mas(hoy,-1),21), _ts:nt()}];
   // Domingo 2: a medio armar (para mostrar "Faltan")
   ok(a(A2,'cp_dirige',1004)); ok(a(A2,'cp_voces',1012)); a(A2,'cp_guitarra',1009); a(A2,'cp_sonido',1015);
-  a(A2,'cp_mensaje',1002,{origen:'rebanos'});
+  a(A2,'cp_mensaje',1002,{origen:'rebanos'}); a(A2,'cp_bienvenida',1001,{origen:'rebanos'});
   a(A2,'cp_recepcion',null,{grupoId:G.matrimonios, grupoTipo:'gdv', nombre:'Grupo Matrimonios', origen:'grupo'});
   var mensaje=[{id:'cmsj_'+A1, actId:A1, titulo:'Un lugar en la mesa', _ts:nt()}, {id:'cmsj_'+A2, actId:A2, titulo:'Esperanza que no defrauda', _ts:nt()}];
   var especiales=[{id:'dm_es1', actId:A1, titulo:'Presentación de los niños', antesDe:'Mensaje#1', indicacion:'Antes del Mensaje, unos 5 minutos.', orden:1, _ts:nt()}];
   // Orden del domingo 1 (con el Momento especial ubicado antes del Mensaje)
-  var O=[['Bienvenida',false,false,'10:00','plantilla'],['Canciones',true,false,'10:05','plantilla'],['Anuncios y Ofrendas',false,false,'10:25','plantilla'],
-    ['Canciones',true,false,'10:35','plantilla'],['Presentación de los niños',false,false,'10:50','especial'],['Mensaje',false,true,'10:55','plantilla'],['Canción final',true,false,'11:40','plantilla']];
+  // zzzzzzz8: Modelos de Orden (con nombre y hora de referencia). El domingo 1 se armó con el predeterminado;
+  // el domingo 2 no tiene Orden, así se ve "Usar este modelo" con la vista previa.
+  var MOD_DOM={id:'dm_mod_dom', nombre:'Celebración del domingo', predeterminado:true, momentos:[
+    {nombre:'Apertura', esMusica:false, esMensaje:false, esAnuncios:false, hora:'10:00'},
+    {nombre:'Canciones', esMusica:true, esMensaje:false, esAnuncios:false, hora:'10:05'},
+    {nombre:'Ofrendas', esMusica:false, esMensaje:false, esAnuncios:false, hora:'10:25'},
+    {nombre:'Canciones', esMusica:true, esMensaje:false, esAnuncios:false, hora:'10:35'},
+    {nombre:'Mensaje', esMusica:false, esMensaje:true, esAnuncios:false, hora:'10:55'},
+    {nombre:'Canción final', esMusica:true, esMensaje:false, esAnuncios:false, hora:'11:40'}]};
+  var MOD_CENA={id:'dm_mod_cena', nombre:'Celebración con Santa Cena', predeterminado:false, momentos:[
+    {nombre:'Apertura', esMusica:false, esMensaje:false, esAnuncios:false, hora:'10:00'},
+    {nombre:'Canciones', esMusica:true, esMensaje:false, esAnuncios:false, hora:'10:05'},
+    {nombre:'Ofrendas', esMusica:false, esMensaje:false, esAnuncios:false, hora:'10:25'},
+    {nombre:'Mensaje', esMusica:false, esMensaje:true, esAnuncios:false, hora:'10:30'},
+    {nombre:'Santa Cena', esMusica:true, esMensaje:false, esAnuncios:false, hora:'11:10'},
+    {nombre:'Canción final', esMusica:true, esMensaje:false, esAnuncios:false, hora:'11:35'}]};
+  var MOD_ORA={id:'dm_mod_oracion', nombre:'Reunión de oración', predeterminado:false, momentos:[
+    {nombre:'Apertura', esMusica:false, esMensaje:false, esAnuncios:false, hora:'20:00'},
+    {nombre:'Alabanza', esMusica:true, esMensaje:false, esAnuncios:false, hora:'20:05'},
+    {nombre:'Palabra breve', esMusica:false, esMensaje:true, esAnuncios:false, hora:'20:20'},
+    {nombre:'Oración en grupos', esMusica:false, esMensaje:false, esAnuncios:false, hora:'20:35'},
+    {nombre:'Cierre', esMusica:true, esMensaje:false, esAnuncios:false, hora:'21:15'}]};
+  var O=[['Apertura',false,false,'10:00','plantilla'],['Bienvenida',false,false,'','pastoral','cp_bienvenida'],['Canciones',true,false,'10:05','plantilla'],
+    ['Anuncios',false,false,'','pastoral','cp_anuncios'],['Ofrendas',false,false,'10:25','plantilla'],['Canciones',true,false,'10:35','plantilla'],
+    ['Presentación de los niños',false,false,'10:50','especial'],['Mensaje',false,true,'10:55','plantilla'],['Canción final',true,false,'11:40','plantilla']];
   var momentos=O.map(function(o,i){ var m={id:'dm_m'+(i+1), actId:A1, nombre:o[0], esMusica:o[1], esMensaje:o[2], hora:o[3], nota:'', origen:o[4], orden:i+1, _ts:nt()};
-    if(o[4]==='especial') m.especialId='dm_es1'; if(o[0].indexOf('Anuncio')>=0) m.esAnuncios=true; return m; });
+    if(o[4]==='especial') m.especialId='dm_es1';
+    if(o[4]==='pastoral') m.puestoId=o[5];
+    if(o[4]==='plantilla') m.modeloId=MOD_DOM.id;
+    return m; });
   var items=[], it=0;
   function cancion(momId,cId,voz){ var c=CANCIONES.find(function(x){return x[0]===cId;});
     items.push({id:'dm_it'+(++it), actId:A1, momentoId:momId, cancionId:cId, orden:it, tono:{nota:c[2],modo:c[3]}, vozPersonaId:voz, vozNombre:nom(voz), _ts:nt()}); }
-  cancion('dm_m2','cs01',1004); cancion('dm_m2','cs02',1012); cancion('dm_m2','cs03',1004);
-  cancion('dm_m4','cs04',1010); cancion('dm_m4','cs05',1004); cancion('dm_m7','cs07',1012);
-  var indic=[{id:'dm_ix1', actId:A1, momentoId:'dm_m5', puestoId:'cp_voces', texto:'Voces se ubican a un costado para dejar el escenario a los chicos.', orden:1, _ts:nt()},
-    {id:'dm_ix2', actId:A1, momentoId:'dm_m6', puestoId:'cp_multimedia', texto:'Proyectar los versículos que pase el pastor.', orden:2, _ts:nt()}];
-  var config={eventosCelebracion:[EV.celebracion], eventosActividad:[], propositoAdoracionId:MIN.adoracion};
+  cancion('dm_m3','cs01',1004); cancion('dm_m3','cs02',1012); cancion('dm_m3','cs03',1004);
+  cancion('dm_m6','cs04',1010); cancion('dm_m6','cs05',1004); cancion('dm_m9','cs07',1012);
+  var indic=[{id:'dm_ix1', actId:A1, momentoId:'dm_m7', puestoId:'cp_voces', texto:'Voces se ubican a un costado para dejar el escenario a los chicos.', orden:1, _ts:nt()},
+    {id:'dm_ix2', actId:A1, momentoId:'dm_m8', puestoId:'cp_multimedia', texto:'Proyectar los versículos que pase el pastor.', orden:2, _ts:nt()}];
+  var config={eventosCelebracion:[EV.celebracion], eventosActividad:[], propositoAdoracionId:MIN.adoracion, ordenHabitual:[MOD_DOM, MOD_CENA, MOD_ORA]};
   return {puestos:puestos, acts:acts, mensaje:mensaje, especiales:especiales, asig:asig, acept:acept, pedidos:pedidos,
     momentos:momentos, items:items, indic:indic, repertorio:repertorio, config:config};
 }
